@@ -1,0 +1,20 @@
+# SchemaDiff — development progress
+
+## 2026-12-28 — initial design
+
+- Repository initialized with Apache License 2.0.
+- Detailed implementation roadmap and safety contract committed in TODO.md: 6624ffc46e472079e5f8b8f30bc6a120cbfb4ea7.
+- Product scope: SQL Server only for V1; architecture must support future database dialect adapters. No PostgreSQL/MySQL/Oracle implementation in V1.
+- Current phase: P0 (architecture, capability model, public contracts, project scaffolding, test infrastructure).
+- Implementation status: not started. No runtime code, unit tests, database tests or website deployment yet.
+- Tests executed: none (design-only commit).
+- Blockers: none identified for beginning P0. Real SQL Server integration environment and supported version/edition matrix must be established before claiming production-ready migration support.
+- Next step: read TODO.md and repository state; write architecture ADR, define generic schema/diagnostic/diff/plan interfaces and SQLServerDialect boundary, establish fixtures/CI and coverage matrix. Implement the parser only after the core contracts are reviewed.
+
+## Resume protocol
+
+1. Read TODO.md and PROGRESS.md and inspect recent commits/worktree.
+2. Continue the next unfinished item in the current phase.
+3. Record changes, exact test commands/results, limitations and commit references.
+4. Keep unsupported or unverified capabilities explicitly pending. Do not treat skipped tests as passed.
+5. Update this file before stopping. Mark/remove only completed TODO items with evidence.
