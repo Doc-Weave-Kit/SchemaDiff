@@ -1,7 +1,7 @@
 # SchemaDiff — implementation roadmap / TODO
 
 Status: design only, 2026-12-28. All implementation tasks below remain pending.
-Repository: Doc-Weave-Kit/SchemaDiff (Apache-2.0). Develop the engine and browser UI independently here. Publish the finished static application as a Developer Tool on doc-weave-kit.github.io; do not add it to the major product cards unless requested.
+Repository: Doc-Weave-Kit/SchemaDiff (Apache-2.0). Develop the engine and browser UI independently here. SchemaDiff is the sixth core project of Doc Weave Kit, not a Developer Tool. Keep its core project card marked Coming Soon until the verified application is ready; publish the finished static application from the core project entry.
 
 ## 1. Product contract and database scope
 
@@ -123,7 +123,7 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
 - [ ] Results: object tree grouped by schema/table, added/modified/removed/unchanged/blocked counts, field/property-level old/new diff, diagnostics linked to source lines, risk flags and operation/dependency preview. Highlight ignored statements and unsupported/unknown features. Rename suggestion only with explicit mapping. Provide filtering and clear incomplete vs complete status.
 - [ ] Output tabs: migration SQL, read-only preflight/verification SQL, migration plan/report. Copy/download .sql and optional JSON report; disabled complete migration when blocked. Preserve SQL text safely, no HTML injection. Display assumptions, target DB, data/lock/resource warnings, rerun behavior, and test/staging/backup reminder. No execution button or database connection.
 - [ ] Add examples: semantic equivalence, varchar expansion, default/index/constraint change, partial schema, unexpected drift, CCI/partition diagnostics. Clearly label generated examples as synthetic.
-- [ ] Static build reproducible, offline runtime, separate development/test tooling. Publish from independent repo to organization website Developer Tools path /tools/schema-diff/ (choose documented deploy strategy: artifact sync or Pages build; no duplicate manually maintained code). Preserve shared /assets/site.css and /assets/site.js conventions. Update homepage card after verified usable build, link source/coverage. Do not publish incomplete tool as production-ready.
+- [ ] Static build reproducible, offline runtime, separate development/test tooling. Publish from independent repo and link the live application from the organization website's core Projects card (choose documented deploy strategy and URL, e.g. dedicated project GitHub Pages; no duplicate manually maintained code). Preserve shared site styling and language/theme conventions where feasible. Remove Coming Soon only after verified usable build, and link source/coverage. Do not publish incomplete tool as production-ready.
 
 ## 12. Final review and maintenance (P9)
 
@@ -142,4 +142,4 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
 
 ## Definition of done
 
-The V1 application accepts multi-table real-style SQL Server exports, compares semantic definitions with explicit completeness/collation assumptions, reports unknown or unsupported syntax rather than ignoring it, and generates guarded deterministic migration SQL only for supported and verified operations. Re-running a converged migration does not mutate objects; unexpected live drift stops before writes; postflight verifies target schema. Data preservation, dependency handling and transaction behavior are backed by real SQL Server integration evidence. The local browser UI is bilingual, responsive and published in Developer Tools with precise coverage and limitations. The generic engine remains extensible through a dialect adapter without implementing other databases in V1.
+The V1 application accepts multi-table real-style SQL Server exports, compares semantic definitions with explicit completeness/collation assumptions, reports unknown or unsupported syntax rather than ignoring it, and generates guarded deterministic migration SQL only for supported and verified operations. Re-running a converged migration does not mutate objects; unexpected live drift stops before writes; postflight verifies target schema. Data preservation, dependency handling and transaction behavior are backed by real SQL Server integration evidence. The local browser UI is bilingual, responsive and published via the core Projects entry with precise coverage and limitations. The generic engine remains extensible through a dialect adapter without implementing other databases in V1.
