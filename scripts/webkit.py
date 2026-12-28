@@ -1,0 +1,33 @@
+"""Exercise local worker, cancellation, file input and layout on mobile WebKit."""
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.webkit.launch()
+    page=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    errors=[]
+    requests=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.on('request',lambda r:requests.append(r.url))
+    page.goto('http://127.0.0.1:8123/')
+    page.set_default_timeout(10000)
+    page.on('dialog',lambda d:d.accept())
+    page.select_option('#examples','expand')
+    page.wait_for_selector('#summary button')
+    assert page.evaluate('document.documentElement.scrollWidth')<=390
+    assert 'modified' in page.inner_text('#summary').lower()
+    page.locator('input[type=file]').first.set_input_files({
+      'name':'input.sql','mimeType':'text/plain','buffer':'CREATE TABLE T(x int NULL)'.encode('utf-16')})
+    page.wait_for_function("document.getElementById('current').value.startsWith('CREATE TABLE T(')")
+    page.evaluate("""() => {
+      const t = document.getElementById('target')
+      t.value = Array.from({length:3000},(_,i)=>'CREATE TABLE T'+i+'(i int NULL)').join('\\n')
+      document.getElementById('run').click()
+      t.value = ''
+      t.dispatchEvent(new Event('input'))
+    }""")
+    page.wait_for_timeout(800)
+    assert page.inner_text('#status')==''
+    assert page.is_disabled('#download')
+    assert not errors,errors
+    assert all(url.startswith('http://127.0.0.1:8123/') for url in requests)
+    print('WebKit mobile viewport, UTF-16 import, worker cancellation and local requests passed')
+    b.close()

@@ -1,0 +1,15 @@
+import {readFileSync} from 'node:fs'
+import {dialect} from '../../src/index.js'
+import {examples} from '../../src/ui/examples.js'
+const inputs=[...new Set([
+  readFileSync('tests/fixtures/sqlserver/export.sql','utf8'),
+  ...Object.values(examples).flat(),
+  "CREATE TABLE [a]]b] ([x] nvarchar(10) NULL DEFAULT (N'O''Brien'));",
+  'CREATE TABLE Broken (id int NOT NULL',
+  'CREATE TABLE Broken (x int NULL,, y int NULL)',
+  'CREATE TABLE Bad (x varchar(10) NULL'
+])]
+console.log(JSON.stringify([2019,2022].flatMap(version=>inputs.map(sql=>{
+  const snapshot=dialect.parse(sql,'target',{...dialect.defaults,version})
+  return {version,sql,accepted:!snapshot.diagnostics.some(d=>d.severity==='error')}
+}))))

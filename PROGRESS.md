@@ -72,3 +72,7 @@ Published browser smoke 52239604804 passed against https://doc-weave-kit.github.
 ## Preview 0.1.0-preview.2 · release candidate
 
 dccb4cb passed run 52240041355 on SQL Server 2019 and 2022 including byte limits, trailing spaces and integer extremes. Exposed only those conversions with explicit acknowledgement, off by default. The follow-up CI uses public compare() for the conversion cases. Local npm test passed 26 tests. V1 remains incomplete. Never describe the preview as general production migration support.
+
+## P7 · independent browser and parser checks
+
+18d6e66 local npm run check, npm test (26 passed), npm run build and diff checks passed. Organization card and diagram updated in Doc-Weave-Kit/doc-weave-kit.github.io at bf4ca05, deployment 52240499087 succeeded. Added CI-only WebKit and ScriptDom tests, pending first run. The SQL integration runs are separate from those checks.
