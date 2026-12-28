@@ -26,3 +26,7 @@ Reviewed history through 9e0e260 and the entire roadmap. ADR 001 defines the pub
 ## P0 · engine
 
 Contracts and build 5374fed (npm run check and npm run build passed). Implemented typed model, stable comparison, adapter registration, capability gates, cancellation and iterative SCC ordering. npm test passed 2 tests including a 15,000-step chain. Next add SSMS lexer and parser.
+
+## P1 · token stream
+
+Core 1a24661 passed GitHub Checks run 52237589457, including TypeScript checks. Initial scaffolding CI failed before src was populated. npm test passed 4 tests after lexer and batch splitter. Next parse statements and handle settings.

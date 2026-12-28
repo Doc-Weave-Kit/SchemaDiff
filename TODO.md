@@ -49,7 +49,7 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
       scripts/{build,test,integration}
       .github/workflows/
 - [ ] Establish deterministic stable ordering and operation identifiers independent of input formatting/declaration order. Add limits/cancellation for huge DDL, nested expressions and malformed input; avoid catastrophic regex/backtracking and unbounded recursion. Web Worker for parsing/diff/planning; no eval, unsafe innerHTML, remote services or CDN dependencies. Set restrictive CSP.
-- [ ] Initialize README (EN primary, Chinese translation), CONTRIBUTING, test scripts, license preservation (Apache-2.0), CI for lint/typecheck/unit tests and static build. Write docs/coverage.md feature matrix BEFORE claiming coverage. Define version and release gates (prototype vs verified release).
+- [x] Initialize README (EN primary, Chinese translation), CONTRIBUTING, test scripts, license preservation (Apache-2.0), CI for lint/typecheck/unit tests and static build. Write docs/coverage.md feature matrix BEFORE claiming coverage. Define version and release gates (prototype vs verified release).
 
 ## 4. SQL Server lexer and parser (P1)
 
