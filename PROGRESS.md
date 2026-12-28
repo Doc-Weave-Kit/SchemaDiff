@@ -46,3 +46,7 @@ Comparison e18d0f9. Added bounded dbo heap trial, metadata guards, preflight and
 ## P5 / P8 · guarded browser preview
 
 ab77b08, GitHub Actions run 52238486642 passed Checks, SQL Server 2019 CU28 (15.0.4385.2, job 161542282443) and 2022 CU16 (16.0.4165.4, job 161542282438). Confirmed log markers for the synthetic fixture. Exposed that bounded heap recipe through the engine with explicit confirmations. Added responsive editors, worker, synthetic examples, reports and language/theme preferences. npm test passed 14 tests. Local browser binary missing, browser run delegated to CI. Pages was disabled at initialization.
+
+## P8 · browser regression
+
+UI 7f67eb7. Run 52239029855 reached the end of the browser assertions including actual clipboard and SQL download. Console check failed on a missing favicon. Added a local SVG and retained the strict check. Re-run pending.
