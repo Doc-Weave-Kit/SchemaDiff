@@ -34,3 +34,7 @@ Core 1a24661 passed GitHub Checks run 52237589457, including TypeScript checks. 
 ## P1 · parser
 
 Lexer f395230. Added cursor grammar, SQL Server types, SSMS transitions, constraint/index and partition models. npm test passed 7 tests including synthetic non-semicolon exports and 11 unsupported inputs. See coverage for partial syntax. Next normalize and plan.
+
+## P2–P3 · comparison and plan
+
+Parser 220c6d9. npm test passed 11 tests. Added SQL Server registry, canonical native property comparison, completeness flags, partial/full scope, dependency order, rename hints and risk classifications. Unknown expressions remain uncertain. Complex transitions, name mappings and exact dependency preservation remain pending. Next implement narrow metadata guard and real integration checks.
