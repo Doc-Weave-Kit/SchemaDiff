@@ -1,0 +1,27 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {trial} from '../integration/probe.js'
+
+const a='CREATE TABLE T(id int NOT NULL, v int NULL);'
+const b='CREATE TABLE P(id int NOT NULL CONSTRAINT PK PRIMARY KEY NONCLUSTERED);'
+const ix='CREATE INDEX IX ON T(id) INCLUDE(v);'
+test('modeled predicates protect old objects and approved replacements',()=>{
+  const r=trial(a+ix,a+ix+'ALTER TABLE T ADD DEFAULT(1) FOR v')
+  assert.match(r.verify,/d.is_system_named=1/)
+  assert.match(r.preflight,/sys.index_columns/)
+  assert.equal(trial(a+ix,a),null)
+  assert.match(trial(a+ix,a,{dropIndex:true}).migration,/DROP INDEX/)
+  const changed=ix.replace('(id) INCLUDE(v)','(v DESC)')
+  assert.equal(trial(a+ix,a+changed),null)
+  assert.match(trial(a+ix,a+changed,{dependencies:true}).migration,/DROP INDEX/)
+})
+test('foreign keys and checks have typed metadata and data guards',()=>{
+  const fk='ALTER TABLE T ADD CONSTRAINT FK FOREIGN KEY(v) REFERENCES P(id)'
+  const check='ALTER TABLE T ADD CONSTRAINT CK CHECK (v >= 0)'
+  const r=trial(a+b,a+b+fk)
+  assert.match(r.preflight,/Orphan data/)
+  assert.match(r.verify,/foreign_key_columns/)
+  assert.match(trial(a,a+check).preflight,/CHECK violation/)
+  assert.equal(trial(a,a+check.replace('v >= 0','ABS(v)>0')),null)
+  assert.equal(trial(a+b,a+b+fk+' ON DELETE CASCADE'),null)
+})

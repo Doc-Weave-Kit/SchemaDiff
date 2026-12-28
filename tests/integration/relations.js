@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import {trial} from './probe.js'
+
+export function relations(sql,version){
+  const make=(a,b,o={})=>{
+    const script=trial(a,b,{version,...o})
+    assert.ok(script,b)
+    return script
+  }
+  const root='CREATE TABLE ParentKey (a int NOT NULL,b int NOT NULL,CONSTRAINT PK_P PRIMARY KEY NONCLUSTERED(a,b));'
+  const child='CREATE TABLE ChildKey (a int NULL,b int NULL); CREATE INDEX IX_C ON ChildKey(a) INCLUDE(b);'
+  const fk='ALTER TABLE ChildKey WITH CHECK ADD CONSTRAINT FK_C FOREIGN KEY(a,b) REFERENCES ParentKey(a,b);'
+  const ck='ALTER TABLE ChildKey WITH CHECK ADD CONSTRAINT CK_C CHECK(b>=0);'
+  const df='ALTER TABLE ChildKey ADD DEFAULT ((7)) FOR b;'
+  const a=root+child
+  const start=a+ck+df
+  const catalog=`SELECT o.name,OBJECT_NAME(o.parent_object_id),o.type FROM sys.objects o WHERE o.parent_object_id IN (OBJECT_ID('ParentKey'),OBJECT_ID('ChildKey')) AND o.type<>'D' ORDER BY o.name;
+    SELECT k.constraint_column_id,COL_NAME(k.parent_object_id,k.parent_column_id),COL_NAME(k.referenced_object_id,k.referenced_column_id) FROM sys.foreign_key_columns k WHERE k.parent_object_id=OBJECT_ID('ChildKey') ORDER BY 1;
+    SELECT i.name,ic.key_ordinal,ic.is_descending_key,ic.is_included_column,COL_NAME(i.object_id,ic.column_id) FROM sys.indexes i JOIN sys.index_columns ic ON i.object_id=ic.object_id AND i.index_id=ic.index_id WHERE i.object_id=OBJECT_ID('ChildKey') ORDER BY 1,2;`
+  sql(a)
+  sql(start+fk,'Reference')
+  sql('INSERT ParentKey VALUES(1,1); INSERT ChildKey VALUES(1,-1),(2,1),(NULL,2);')
+  const checks=make(a,start)
+  sql(checks.migration,'Trial',/CHECK violation/)
+  sql("IF OBJECT_ID('CK_C') IS NOT NULL THROW 52101,'Early DDL',1; UPDATE ChildKey SET b=1 WHERE b=-1;")
+  assert.match(sql(checks.migration),/Applied/)
+  assert.match(sql(checks.migration),/Skipped/)
+  const foreign=make(start,start+fk)
+  sql(foreign.preflight,'Trial',/Orphan data/)
+  sql('DELETE ChildKey WHERE a=2;')
+  sql(foreign.migration.replace("PRINT N'Applied [dbo].[ChildKey]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
+  sql("IF OBJECT_ID('FK_C') IS NOT NULL THROW 52101,'Rollback failed',1;")
+  assert.match(sql(foreign.migration),/Applied/)
+  assert.match(sql(foreign.migration),/Skipped/)
+  sql(foreign.verify)
+  sql(make(start,start+fk,{rerun:false}).migration,'Trial',/Unexpected schema/)
+  assert.equal(sql(catalog),sql(catalog,'Reference'))
+  sql("IF (SELECT COUNT(*) FROM ChildKey)<>2 THROW 52101,'Data loss',1; ALTER TABLE ChildKey NOCHECK CONSTRAINT FK_C;")
+  sql(foreign.migration,'Trial',/Unexpected schema/)
+  sql('ALTER TABLE ChildKey DROP CONSTRAINT FK_C;')
+  const changed=start.replace('ON ChildKey(a) INCLUDE(b)','ON ChildKey(b DESC) INCLUDE(a)')
+  const rebuild=make(start,changed,{dependencies:true})
+  sql(rebuild.migration.replace("PRINT N'Applied [dbo].[ChildKey]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
+  sql(checks.verify)
+  assert.match(sql(rebuild.migration),/Applied/)
+  assert.match(sql(rebuild.migration),/Skipped/)
+  const drop=make(changed,changed.replace('CREATE INDEX IX_C ON ChildKey(b DESC) INCLUDE(a);',''),{dropIndex:true})
+  assert.match(sql(drop.migration),/Applied/)
+  assert.match(sql(drop.migration),/Skipped/)
+  for(const db of ['Trial','Reference'])sql('DROP TABLE ChildKey; DROP TABLE ParentKey;',db)
+  console.log('Verified CHECK, anonymous default, composite FK, retained index, replacement and removal')
+}

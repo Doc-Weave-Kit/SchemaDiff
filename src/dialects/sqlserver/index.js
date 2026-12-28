@@ -32,7 +32,10 @@ export const SQLServerDialect={
         step.blockers.push('MANUAL_RENAME')
       }
     }
-    if(!recipe(steps,pair,o))for(const s of steps){
+    const groups=recipe(steps,pair,o)
+    if(groups?.some(g=>g.before.length||g.after.length>1||g.after.some(x=>!x.name||['CK','FK'].includes(x.kind))))
+      for(const s of steps)s.blockers.push('AWAITING_MATRIX')
+    if(!groups)for(const s of steps){
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')
       if(!o.maintenance)s.blockers.push('MAINTENANCE_REQUIRED')
       if(!o.completeColumns||!o.completeConstraints||!o.completeIndexes)s.blockers.push('EXPORT_CONFIRMATION')

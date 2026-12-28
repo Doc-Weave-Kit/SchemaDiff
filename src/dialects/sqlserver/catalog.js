@@ -1,5 +1,5 @@
 // Closed grammar for ordinary PRIMARY heaps. No expression or input SQL is replayed.
-import {secondary,predicates} from './secondary.js'
+import {attach,relationPredicates} from './relations.js'
 import {complete} from './plan.js'
 export const quote=s=>'['+s.replaceAll(']',']]')+']'
 export const literal=s=>"N'"+s.replaceAll("'","''")+"'"
@@ -10,7 +10,7 @@ const eq=(field,s)=>field+' COLLATE Latin1_General_100_BIN2 = '+literal(s)
 const sized=t=>['nvarchar','varchar'].includes(t.name)
 const bytes=t=>t.name==='int'?4:t.name==='bigint'?8:t.bytes
 
-function heaps(snapshot,o,extras){
+function heaps(snapshot,o){
   const tables=new Map()
   for(const x of snapshot.objects){
     if(x.kind!=='table')continue
@@ -20,11 +20,7 @@ function heaps(snapshot,o,extras){
   }
   for(const x of [...snapshot.objects].sort((a,b)=>(a.ordinal??0)-(b.ordinal??0))){
     if(x.kind==='table')continue
-    if(extras && ['index','constraint'].includes(x.kind)){
-      if(extras.has(x.path[1]))return null
-      extras.set(x.path[1],x)
-      continue
-    }
+    if(['index','constraint'].includes(x.kind))continue
     if(x.kind!=='column'||!safe(x.path[3]))return null
     const n=x.native,t=n.type
     if(!t || !['varchar','nvarchar','int','bigint'].includes(t.name)||typeof n.nullable!=='boolean'||
@@ -42,7 +38,7 @@ export function recipe(steps,pair,o){
   if(o.renames || o.full || o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
     !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
     !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
-  const extras=new Map(),before=heaps(pair.current,o),after=heaps(pair.target,o,extras)
+  const before=heaps(pair.current,o),after=heaps(pair.target,o)
   if(!before||!after||!after.size||after.size>16||steps.length>64)return null
   const groups=[]
   for(const [name,columns] of after){
@@ -65,12 +61,12 @@ export function recipe(steps,pair,o){
       }
     }
     if(ops.length>8)return null
-    const candidate=extras.get(name)
-    const extra=candidate?secondary(candidate,columns,safe,quote):null
-    if(candidate && (!old||!extra||ops.length))return null
-    groups.push({name,extra,table:qualified(['dbo',name]),old,columns,ops})
+    groups.push({name,table:qualified(['dbo',name]),old,columns,ops})
   }
-  if(steps.some(s=>!['expand','nullability','convert','add-column','add-table','add-index','add-constraint'].includes(s.feature)))return null
+  if(!attach(groups,pair,o,{quote,safe}))return null
+  const allowed=['expand','nullability','convert','add-column','add-table','add-index','add-constraint',
+    'change-index','change-constraint','drop-index','drop-constraint']
+  if(steps.some(s=>!allowed.includes(s.feature)))return null
   return groups
 }
 
@@ -78,7 +74,7 @@ function definition(k,n){
   const t=n.type
   return quote(k)+' '+t.name+(sized(t)?'('+t.length+') COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
 }
-function columnPredicate([k,n],extra){
+function columnPredicate([k,n],extras){
   const t=n.type
   return `EXISTS (SELECT 1 FROM sys.columns c JOIN sys.types y ON y.user_type_id=c.user_type_id
       WHERE c.object_id=t.object_id AND ${eq('c.name',k)} AND y.name=${literal(t.name)}
@@ -86,12 +82,11 @@ function columnPredicate([k,n],extra){
       AND c.is_nullable=${+n.nullable} AND ${sized(t)?eq('c.collation_name',n.collation):'c.collation_name IS NULL'}
       AND c.is_identity=0 AND c.is_computed=0 AND c.is_rowguidcol=0 AND c.is_sparse=0
       AND c.is_filestream=0 AND c.is_column_set=0 AND c.is_hidden=0 AND c.is_masked=0
-      AND c.generated_always_type=0 AND c.encryption_type IS NULL AND c.default_object_id${extra?.column===k?'<>':'='}0
+      AND c.generated_always_type=0 AND c.encryption_type IS NULL AND c.default_object_id${extras.some(x=>x.kind==='D'&&x.column===k)?'<>':'='}0
       AND c.rule_object_id=0 AND c.is_replicated=0 AND c.is_merge_published=0${sized(t)?' AND c.is_ansi_padded=1':''})`
 }
-function state(g,columns,o){
+function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
   if(!columns)return `NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(g.name)})`
-  const extra=columns===g.columns?g.extra:null
   return `EXISTS (SELECT 1 FROM sys.tables t
     JOIN sys.indexes i ON i.object_id=t.object_id AND i.index_id=0
     JOIN sys.filegroups f ON f.data_space_id=i.data_space_id
@@ -100,14 +95,12 @@ function state(g,columns,o){
     AND t.is_filetable=0 AND t.is_external=0 AND t.is_node=0 AND t.is_edge=0
     AND t.is_replicated=0 AND t.is_merge_published=0 AND t.is_tracked_by_cdc=0
     AND t.lock_escalation=0 AND t.is_remote_data_archive_enabled=0${o.version===2022?' AND t.ledger_type=0':''}
-    AND ${predicates(extra,eq,literal)}
-    AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE referenced_object_id=t.object_id)
-    AND NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies WHERE referenced_id=t.object_id)
+    AND ${relationPredicates(g,extras,eq,literal)}
     AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE target_object_id=t.object_id)
     AND NOT EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id=t.object_id)
     AND NOT EXISTS (SELECT 1 FROM sys.partitions WHERE object_id=t.object_id AND data_compression<>0)
     AND (SELECT COUNT(*) FROM sys.columns WHERE object_id=t.object_id)=${columns.size}
-    AND ${[...columns].map(entry=>columnPredicate(entry,extra)).join('\n    AND ')})`
+    AND ${[...columns].map(entry=>columnPredicate(entry,extras)).join('\n    AND ')})`
 }
 function header(o){
   return `-- SchemaDiff | isolated maintenance window required. Use a fresh connection.
@@ -125,11 +118,11 @@ IF EXISTS (SELECT 1 FROM sys.triggers WHERE parent_class=0 AND is_disabled=0)
 }
 const dynamic=sql=>'EXEC sys.sp_executesql '+literal(sql)+';'
 function checkData(g){
-  if(g.extra){
-    const check=g.extra.check?.(g.table)
-    return check?dynamic(check):''
-  }
   const checks=[]
+  for(const x of g.addition){
+    const check=x.check?.(g.table)
+    if(check)checks.push(dynamic(check))
+  }
   for(const op of g.ops){
     const k=quote(op.k)
     function reject(condition,code,reason){
@@ -145,28 +138,37 @@ function checkData(g){
 }
 function pre(g,o){
   const target=state(g,g.columns,o),old=state(g,g.old,o)
-  const changed=!g.old||g.ops.length||g.extra
+  const changed=!g.old||g.ops.length||g.addition.length||g.removal.length
+  const conflicts=g.addition.filter(x=>x.kind!=='IX'&&x.name&&!g.removal.some(r=>r.name===x.name))
+    .map(x=>`IF (${old}) AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(x.name)}) THROW 51013, 'Constraint name conflict', 1;`)
   return `IF NOT (${old})${o.rerun && changed?' AND NOT ('+target+')':''}
   THROW 51005, 'Unexpected schema or dependency in ${g.table}', 1;
-${g.extra && g.extra.kind!=='IX'?`IF (${old}) AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(g.extra.name)}) THROW 51013, 'Constraint name conflict', 1;`:''}
+${conflicts.join('\n')}
 ${checkData(g)}`
 }
 function post(g,o){
   return `IF NOT (${state(g,g.columns,o)}) THROW 51007, 'Target mismatch in ${g.table}', 1;`
 }
 function write(g,o){
-  if(g.old&&!g.ops.length&&!g.extra)return ''
-  const lines=[],intermediate=new Map(g.old)
-  if(g.extra)lines.push(dynamic(g.extra.ddl(g.table)))
+  if(g.old&&!g.ops.length&&!g.removal.length&&!g.addition.length)return ''
+  const lines=[],intermediate=new Map(g.old),extras=[...g.before]
+  function transition(sql,advance){
+    lines.push(`IF NOT (${state(g,intermediate,o,extras)}) THROW 51008, 'Concurrent drift in ${g.table}', 1;`)
+    lines.push(dynamic(sql))
+    advance()
+    lines.push(`IF NOT (${state(g,intermediate,o,extras)}) THROW 51009, 'Step mismatch in ${g.table}', 1;`)
+  }
   if(!g.old){
     lines.push(dynamic('CREATE TABLE '+g.table+' ('+[...g.columns].map(([k,n])=>definition(k,n)).join(', ')+') ON [PRIMARY];'))
   }
-  for(const op of g.ops){
-    lines.push(`IF NOT (${state(g,intermediate,o)}) THROW 51008, 'Concurrent drift in ${g.table}', 1;`)
-    lines.push(dynamic('ALTER TABLE '+g.table+' '+op.kind+' '+definition(op.k,op.n)+';'))
-    intermediate.set(op.k,op.n)
-    lines.push(`IF NOT (${state(g,intermediate,o)}) THROW 51009, 'Step mismatch in ${g.table}', 1;`)
+  for(const x of g.removal){
+    transition(x.kind==='IX'?'DROP INDEX '+quote(x.name)+' ON '+g.table+';':
+      'ALTER TABLE '+g.table+' DROP CONSTRAINT '+quote(x.name)+';',()=>extras.splice(extras.indexOf(x),1))
   }
+  for(const op of g.ops){
+    transition('ALTER TABLE '+g.table+' '+op.kind+' '+definition(op.k,op.n)+';',()=>intermediate.set(op.k,op.n))
+  }
+  for(const x of g.addition)transition(x.ddl(g.table),()=>extras.push(x))
   return `IF ${state(g,g.old,o)}
 BEGIN
 ${lines.join('\n')}
@@ -198,7 +200,7 @@ BEGIN TRY
   EXEC @result=sys.sp_getapplock @Resource=N'SchemaDiff', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
   IF @result<0 THROW 51011, 'Deployment coordination timeout', 1;
 ${preflight}
-${groups.map(g=>write(g,o)).join('\n')}
+${[...groups].sort((a,b)=>Number(a.addition.some(x=>x.kind==='FK'))-Number(b.addition.some(x=>x.kind==='FK'))).map(g=>write(g,o)).join('\n')}
 ${verify}
   COMMIT TRANSACTION;
 END TRY

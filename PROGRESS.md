@@ -85,3 +85,7 @@ dccb4cb passed run 52240041355 on SQL Server 2019 and 2022 including byte limits
 - Next implement typed dependencies and guards for existing indexes and constraints, then FK/CHECK validation, additional storage and partition metadata. Broaden collation and deployment privileges only after fixture verification. Do not drop or rebuild dependent objects automatically. Dedicated approval and recovery designs are still required for destructive paths. Complete real-device, concurrency and independent safety reviews before a production release.
 
 Pages run 52240984064 succeeded at https://doc-weave-kit.github.io/SchemaDiff/. WebKit job 161549927285 passed mobile viewport, UTF-16 file import, local-only requests and worker cancellation. Added a live navigation check for the project card, version marker, coverage link and shared language/theme. No real iPhone was used.
+
+## P3–P5 · relational state guards
+
+Resumed from 66194fd with a matching local Git tree. Added exact old, intermediate and target predicates for multiple objects per heap, named integer CHECK, anonymous integer defaults, composite FK, retained indexes and opt-in standalone index replacement/removal. npm test passed 28 tests. npm run check passed. New shapes gated pending disposable server tests in tests/integration/relations.js.

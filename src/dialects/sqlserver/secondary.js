@@ -27,16 +27,12 @@ export function secondary(obj,columns,safe,quote){
 export function predicates(extra,eq,literal){
   const hasIndex=extra && extra.kind!=='D'
   const hasConstraint=extra && extra.kind!=='IX'
-  const checks=[
-    '(SELECT COUNT(*) FROM sys.indexes WHERE object_id=t.object_id AND index_id<>0)='+(hasIndex?1:0),
-    '(SELECT COUNT(*) FROM sys.objects WHERE parent_object_id=t.object_id)='+(hasConstraint?1:0),
-    '(SELECT COUNT(*) FROM sys.stats WHERE object_id=t.object_id AND auto_created=0)='+(hasIndex?1:0)
-  ]
+  const checks=[]
   if(extra?.kind==='D'){
     checks.push(`EXISTS (SELECT 1 FROM sys.default_constraints d JOIN sys.columns dc
        ON dc.object_id=d.parent_object_id AND dc.column_id=d.parent_column_id AND dc.default_object_id=d.object_id
-       WHERE d.parent_object_id=t.object_id AND d.is_system_named=0 AND ${eq('dc.name',extra.column)}
-       AND ${eq('d.name',extra.name)} AND d.definition IN (${literal('('+extra.value+')')},${literal('(('+extra.value+'))')}))`)
+       WHERE d.parent_object_id=t.object_id AND d.is_system_named=${extra.name?0:1} AND ${eq('dc.name',extra.column)}
+       AND ${extra.name?eq('d.name',extra.name):'1=1'} AND d.definition IN (${literal('('+extra.value+')')},${literal('(('+extra.value+'))')}))`)
   }
   if(hasIndex){
     const n=extra
