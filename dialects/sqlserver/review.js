@@ -1,8 +1,8 @@
 import {key} from './parser.js'
 import {canonical} from '../../core/model.js'
 
-// A mapping records review intent only. External dependencies cannot be
-// established offline, so mapped changes can never enable a DROP or sp_rename.
+// A mapping alone never authorizes SQL. The reviewed recipe verifies the entire
+// transition and requires separate rename and external reference confirmations.
 export function reviewMappings(pair,o){
   const diagnostics=[],mappings=[]
   if(!o.renames)return {diagnostics,mappings}

@@ -95,7 +95,15 @@ const aliases={integer:'int',dec:'decimal',numeric:'decimal',timestamp:'rowversi
   'national char':'nchar','national character varying':'nvarchar','national char varying':'nvarchar','binary varying':'varbinary'}
 const simple='bigint int bit tinyint smallint money smallmoney real date datetime smalldatetime rowversion uniqueidentifier xml text ntext image sql_variant hierarchyid geometry geography'.split(' ')
 export function type(c) {
-  let name=c.name().toLowerCase()
+  const declared=c.name()
+  let name=declared.toLowerCase()
+  if(c.options?.aliases){
+    const path=c.kw==='.'?[declared,c.t[c.i+1]?.value]:[c.options.schema,declared]
+    if(path.every(Boolean)&&c.options.aliases(path)){
+      if(c.eat('.'))c.name()
+      return {name:'alias',declared:path}
+    }
+  }
   if(c.eat('.')) {
     if(name!=='sys') c.error('Alias type requires external metadata','UNKNOWN_TYPE')
     name=c.name().toLowerCase()
@@ -106,7 +114,13 @@ export function type(c) {
   const length=['char','varchar','nchar','nvarchar','binary','varbinary'].includes(name)
   const temporal=['time','datetime2','datetimeoffset'].includes(name)
   if(!length && !temporal && !simple.includes(name) && !['decimal','float'].includes(name)) c.error('Unresolved type '+name,'UNKNOWN_TYPE')
-  if(name==='xml' && c.kw==='(') c.error('Typed XML requires a schema collection','TYPED_XML')
+  if(name==='xml' && c.kw==='('){
+    const inner=new Cursor(c.group(),c.options),document=inner.eat('DOCUMENT')
+    if(!document)inner.eat('CONTENT')
+    const collection=inner.qualified()
+    inner.end()
+    return {name,document,collection}
+  }
   const params=c.kw==='('?c.list().map(p=>{
     const v=p.eat('MAX')?'max':Number(p.number());p.end();return v
   }):[]
@@ -134,7 +148,9 @@ export function type(c) {
 
 export function storage(c) {
   const space=c.name()
-  return {space,partition:c.kw==='('?c.names():[]}
+  const partition=c.kw==='('?c.names():[]
+  if(partition.length>1)c.error('A partition scheme accepts one column')
+  return {space,partition}
 }
 export function options(c) {
   const opts=new Map()
@@ -146,10 +162,28 @@ export function options(c) {
     const value=part.take()
     if(!['ON','OFF','NONE','ROW','PAGE','COLUMNSTORE','COLUMNSTORE_ARCHIVE'].includes(value.kw) && value.kind!=='number') fail(value,'Invalid option value')
     if(key==='DROP_EXISTING' && value.kw!=='OFF')fail(value,'Index replacement needs explicit transition')
-    const suffix=part.done?'':JSON.stringify(part.expression())
+    if(['FILLFACTOR','COMPRESSION_DELAY','MAXDOP'].includes(key)){
+      const max=key==='FILLFACTOR'?100:key==='MAXDOP'?64:10080
+      if(value.kind!=='number'||!/^\d+$/.test(value.raw)||Number(value.raw)>max)fail(value,'Option out of range')
+      if(key==='COMPRESSION_DELAY')part.eat('MINUTES')
+    }else if(key==='DATA_COMPRESSION'){
+      if(!['NONE','ROW','PAGE','COLUMNSTORE','COLUMNSTORE_ARCHIVE'].includes(value.kw))fail(value,'Invalid compression')
+    }else if(!['ON','OFF'].includes(value.kw))fail(value,'Expected ON or OFF')
+    let suffix=''
+    if(key==='DATA_COMPRESSION'&&!part.done){
+      part.need('ON');part.need('PARTITIONS')
+      const ranges=part.list().map(r=>{
+        const start=Number(r.number()),end=r.eat('TO')?Number(r.number()):start
+        if(start<1||end<start||end>15000)r.error('Invalid partition range')
+        r.end()
+        return [start,end]
+      })
+      suffix=JSON.stringify(ranges.sort((a,b)=>a[0]-b[0]))
+    }
+    part.end()
     if(suffix && key!=='DATA_COMPRESSION')part.error('Unsupported option suffix')
     if(opts.has(key+suffix))part.error('Duplicate option')
-    opts.set(key+suffix,value.kw??value.raw)
+    opts.set(key+suffix,value.kw??String(Number(value.raw)))
   }
   return Object.fromEntries([...opts].sort(([a],[b])=>stable(a,b)))
 }

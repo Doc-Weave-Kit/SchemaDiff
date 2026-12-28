@@ -17,6 +17,16 @@ export function feature(d){
   return 'change-'+kind
 }
 export function plan(diff,pair,o){
+  const shapes=new Map()
+  for(const d of diff){
+    for(const x of [d.before,d.after]){
+      if(x?.kind!=='column')continue
+      const id=key(x.path.slice(0,2),o)
+      if(!shapes.has(id))shapes.set(id,[])
+      shapes.get(id).push(canonical([x.path[3],x.native]))
+    }
+  }
+  for(const columns of shapes.values())columns.sort()
   const changed=diff.filter(d=>d.status!=='unchanged')
   const ids=new Set(changed.map(d=>d.id))
   const incoming=new Map(),removed=new Map()
@@ -27,7 +37,7 @@ export function plan(diff,pair,o){
       incoming.get(id).push(d.id)
     }
     if(d.status==='removed'){
-      const candidate=signature(d.before,o)
+      const candidate=signature(d.before,o,shapes)
       if(!removed.has(candidate))removed.set(candidate,[])
       removed.get(candidate).push(d.before.path)
     }
@@ -47,12 +57,12 @@ export function plan(diff,pair,o){
     if(f==='add-column' && !obj.native.nullable && !ids.has(group))blockers.push('BACKFILL_REVIEW')
     const risk=d.status==='removed'||f==='convert'?'destructive':f==='expand'||f==='rebuild'||obj.kind==='index'?'locking':
       ['constraint','column'].includes(obj.kind)?'data-check':d.status==='added'?'additive':'manual'
-    const candidates=d.status==='added'?removed.get(signature(obj,o)):null
+    const candidates=d.status==='added'?removed.get(signature(obj,o,shapes)):null
     return {id:d.id,group,feature:f,risk,blockers,depends:depends.filter(id=>ids.has(id)).sort(),
       before:d.before,after:d.after,precondition:d.before?'OLD':'ABSENT',postcondition:d.after?'TARGET':'ABSENT',
       possibleRename:candidates?.length===1?candidates[0]:null}
   })
 }
-function signature(obj,o){
-  return canonical([obj.kind,obj.kind==='table'?null:key(obj.path.slice(0,2),o),obj.native])
+function signature(obj,o,shapes){
+  return canonical([obj.kind,obj.kind==='table'?shapes.get(key(obj.path,o)):key(obj.path.slice(0,2),o),obj.native])
 }

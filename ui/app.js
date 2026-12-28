@@ -11,13 +11,19 @@ const tr=(en,cn)=>zh?cn:en
 const form=$('options')
 const fields=form.elements
 const riskFlags={
-  dropTable:['Review table drops','审查删除表'],dropColumn:['Review column drops','审查删除列'],
-  dropIndex:['Review index drops','审查删除索引'],dropConstraint:['Review constraint drops','审查删除约束'],
-  dependencies:['Review dependency rebuilds','审查依赖重建'],
+  backfill:['Fill existing rows with the reviewed integer default','用已复核的整数默认值填充现有行'],
+  columnstore:['Allow aligned columnstore creation','允许在原分区布局上创建列存储索引'],
+  allowRename:['Allow one explicit rename','允许一次明确映射的重命名'],
+  referencesReviewed:['I checked external references','已核查外部引用'],
+  dropTable:['Allow dropping an empty table','允许删除空表'],dropColumn:['Allow dropping all-NULL columns','允许删除全为 NULL 的列'],
+  dropIndex:['Allow reviewed index drops','允许删除已审查的索引'],dropConstraint:['Allow reviewed constraint drops','允许删除已审查的约束'],
+  dependencies:['Allow dependency replacement','允许重建已审查的依赖'],
   rebuild:['Review table rebuilds','审查重建表']
 }
 const labels={...riskFlags,
-  convert:['Allow reviewed size and integer conversions','允许已审查的长度与整数转换'],
+  matchConstraints:['Match constraints by definition','按定义匹配约束'],
+  matchIndexes:['Match indexes by definition','按定义匹配索引'],
+  convert:['Allow reviewed length, decimal and integer conversions','允许已审查的长度、小数与整数转换'],
   completeColumns:['All columns exported','已导出所有列'],completeConstraints:['All constraints exported','已导出所有约束'],
   completeIndexes:['All indexes exported','已导出所有索引'],strictOrder:['Compare column order','比较列顺序'],
   mapDatabases:['Map export databases to one scope','确认不同库名映射到同一范围'],rerun:['Allow reruns','允许重复运行'],
@@ -56,7 +62,7 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
     gutter.scrollTop=area.scrollTop%23
   }
   area.oninput=()=>{
-    for(const k of ['convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
+    for(const k of [...Object.keys(riskFlags),'convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
     invalidate();lines()
   };area.onscroll=lines;lines()
   gutter.setAttribute('aria-hidden','true')
@@ -67,6 +73,10 @@ function set(a,text){a.value=text;a.scrollTop=0;a.oninput()}
 function cancel(){worker?.terminate();worker=null;clearTimeout(timer)}
 function invalidate(){cancel();result=null;filter='';tab='diff';render()}
 form.oninput=e=>{
+  if(e.target.name==='renames'){
+    fields.allowRename.checked=false
+    fields.referencesReviewed.checked=false
+  }
   if(['database','schema','schemas','version','collation','scope','names'].includes(e.target.name))fields.confirmDatabase.checked=false
   invalidate()
 }
@@ -92,9 +102,11 @@ form.onsubmit=e=>{
   options.version=Number(options.version);options.full=options.scope==='full'
   options.schemas=options.schemas.split(',').map(s=>s.trim()).filter(Boolean)
   const fail=msg=>{invalidate();$('status').textContent=msg}
-  worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
-  worker.onerror=()=>fail(tr('Worker error','工作线程异常'))
+  const job=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
+  worker=job
+  worker.onerror=()=>worker===job&&fail(tr('Worker error','工作线程异常'))
   worker.onmessage=({data})=>{
+    if(worker!==job)return
     if(data.error)return fail(data.error)
     cancel();result=data.result;render()
   }
@@ -156,7 +168,12 @@ function render(){
         item.append(el('p',[s.feature,s.risk,...s.blockers].join(' · '),s.blockers.length?'warning':''))
         if(s.rename)item.append(el('p',s.rename.source.join('.')+' → '+s.rename.destination.join('.')+' · '+tr('Known references','已知引用')+' '+s.rename.refs.length))
         if(!s.rename&&s.possibleRename)item.append(el('p',tr('Possible rename from ','可能的原名称 ')+s.possibleRename.join('.')))
-        if(tab==='plan')item.append(el('p',s.precondition+' → '+s.postcondition+' '+s.depends.join(', ')))
+        if(tab==='plan'){
+          item.append(el('p',s.precondition+' → '+s.postcondition+' '+s.depends.join(', ')))
+          if(s.impact)item.append(el('p',tr(...s.impact)))
+          if(s.groupActions?.length)item.append(el('p',s.groupActions.join(' → ')))
+          if(x.refs.length)item.append(el('p',tr('References','依赖')+' '+x.refs.map(ref=>ref.join('.')).join(', ')))
+        }
       }
       groups.get(group).append(item)
     }

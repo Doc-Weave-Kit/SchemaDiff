@@ -1,10 +1,10 @@
-import {special,preserveSpecial} from './special.js'
+import {special,preserveSpecial,specialReferences} from './special.js'
 import {lex,statements,fail} from './lexer.js'
 import {Cursor,type,storage,options,expression,nullability} from './grammar.js'
 import {canonical,UNKNOWN} from '../../core/model.js'
 
 export const fold=(s,o)=>o.names==='ascii-ci'?s.replace(/[a-z]/g,x=>x.toUpperCase()):s
-export const key=(path,o)=>JSON.stringify(path.map(s=>fold(s,o)))
+export const key=(path,o)=>JSON.stringify(path.map((s,i)=>i===3&&['anonymous','constraint-shape','index-shape'].includes(path[2])?s:fold(s,o)))
 const col=(p,n)=>[...p,'column',n]
 function replication(c) {
   if(c.kw!=='NOT' || c.t[c.i+1]?.kw!=='FOR')return false
@@ -52,9 +52,12 @@ function constraint(c,p,add,inline,trust=true){
     if(n.remote.length!==n.columns.length)c.error('Foreign key cardinality mismatch')
     refs.push(...n.columns.map(x=>col(p,x)),n.reference,...n.remote.map(x=>col(n.reference,x)))
     n.delete=n.update='NO ACTION'
+    const actions=new Set()
     while(c.eat('ON')){
       const verb=c.take().kw
       if(!['DELETE','UPDATE'].includes(verb))c.error('Invalid FK action')
+      if(actions.has(verb))c.error('Duplicate FK action')
+      actions.add(verb)
       const action=c.take().kw
       let value=action
       if(action==='NO'){c.need('ACTION');value='NO ACTION'}
@@ -93,21 +96,31 @@ function column(c,p,add,index,alter=false){
       const values=c.kw==='('?c.list().map(v=>{const x=v.number();v.end();return x}):['1','1']
       if(values.length!==2)c.error('Invalid identity')
       n.identity={seed:values[0],increment:values[1],replication:replication(c)}
+    } else if(c.eat('COLUMN_SET')){
+      c.need('FOR');c.need('ALL_SPARSE_COLUMNS')
+      if(n.type.name!=='xml')c.error('Column set requires XML')
+      n.columnSet=true
     } else if(['SPARSE','ROWGUIDCOL','FILESTREAM'].includes(k))n[c.take().kw]=true
     else if(c.eat('MASKED')){c.need('WITH');n.mask=expression(c.group())}
     else if(c.eat('ENCRYPTED')){c.need('WITH');n.encryption=expression(c.group())}
     else if(c.eat('GENERATED')){
-      c.need('ALWAYS');c.need('AS');c.need('ROW')
+      c.need('ALWAYS');c.need('AS')
+      if(!c.eat('ROW')){
+        if(c.options.version!==2022||!['TRANSACTION_ID','SEQUENCE_NUMBER'].includes(c.kw))c.error('Unknown generated column or version','VERSION')
+        n.generatedKind=c.take().kw
+      }
       if(!['START','END'].includes(c.kw))c.error('Expected period marker')
       n.generated=c.take().kw;n.hidden=c.eat('HIDDEN')
     } else c.error('Unsupported column property '+c.here.raw.slice(0,50),'COLUMN_PROPERTY')
   }
+  if(n.nullable===UNKNOWN && !alter && !n.identity && n.type.name!=='alias' && c.options.nullDefault!==undefined)n.nullable=c.options.nullDefault
   add('column',path,n,[p])
 }
 function createIndex(c,add){
   const unique=c.eat('UNIQUE'),clustered=c.eat('CLUSTERED')
   if(!clustered)c.eat('NONCLUSTERED')
   const columnstore=c.eat('COLUMNSTORE')
+  if(columnstore&&unique)c.error('Unique columnstore is not valid')
   if(['XML','SPATIAL','FULLTEXT','PRIMARY'].includes(c.kw))c.error('Special index needs manual review','SPECIAL_INDEX')
   c.need('INDEX')
   const name=c.name()
@@ -146,7 +159,8 @@ function partition(c,add){
 
 export function parse(text,side,o) {
   const map=new Map(),diagnostics=[],context={database:null,settings:{},unsupported:[]}
-  const counts=new Map()
+  const counts=new Map(),aliases=new Set()
+  let nullDefault
   let tokens=[]
   function report(e,part=[]){
     const span=e.token?.span||part[0]?.span
@@ -159,8 +173,13 @@ export function parse(text,side,o) {
     tokens=statements(lex(text,side))
   }catch(e){report(e)}
   for(const part of tokens){
+    if(part[0]?.kw==='CREATE'&&part[1]?.kw==='TYPE'){
+      try{aliases.add(key(new Cursor(part.slice(2),o).qualified(),o))}catch{ /* full parse reports location */ }
+    }
+  }
+  for(const part of tokens){
     if(diagnostics.length>=200){report({message:'Diagnostic limit reached',code:'LIMIT'},part);break}
-    const c=new Cursor(part,o),span={...part[0].span,end:part.at(-1).span.end}
+    const c=new Cursor(part,{...o,aliases:p=>aliases.has(key(p,o)),nullDefault}),span={...part[0].span,end:part.at(-1).span.end}
     const raw=text.slice(span.offset,span.end)
     function lookup(path){
       const obj=map.get(key(path,o))
@@ -184,8 +203,17 @@ export function parse(text,side,o) {
     }
     try{
       const feature=special(part)
-      if(feature){
-        context.unsupported.push(preserveSpecial(part,feature,span))
+      if(feature && feature!=='COLUMN_SET' && !(feature==='PARTITION_MOVEMENT'&&part[2]?.kw==='SCHEME'&&part[4]?.kw==='NEXT')){
+        const opaque={...preserveSpecial(part,feature,span),...specialReferences(part,feature,o)}
+        context.unsupported.push(opaque)
+        if(opaque.owner&&['EXTERNAL_TABLE','TEMPORAL','LEDGER','GRAPH','FILETABLE','MEMORY_OPTIMIZED'].includes(feature)&&part[0].kw==='CREATE'){
+          add('table',opaque.owner,{opaque:feature,definition:opaque.tokens})
+        }
+        if(feature==='SPECIAL_INDEX'&&opaque.owner){
+          const pos=part.findIndex(t=>t.kw==='INDEX')
+          const name=part[pos+1]?.kw==='ON'?'@fulltext':part[pos+1]?.value
+          if(pos>0&&name)add('index',[...opaque.owner,'index',name],{opaque:feature,definition:opaque.tokens},[opaque.owner])
+        }
         c.error('Manual review required for '+feature,feature)
       }
       if(c.eat('USE')){
@@ -194,6 +222,14 @@ export function parse(text,side,o) {
         context.database=db
       }else if(c.eat('SET')){
         const setting=c.take().kw
+        if(['ANSI_NULL_DFLT_ON','ANSI_NULL_DFLT_OFF'].includes(setting)){
+          const on=c.take().kw
+          if(!['ON','OFF'].includes(on))c.error('Invalid null default setting')
+          if(on==='ON')nullDefault=setting==='ANSI_NULL_DFLT_ON'
+          else if(nullDefault===(setting==='ANSI_NULL_DFLT_ON'))nullDefault=undefined
+          context.settings[setting]=on
+          c.end();continue
+        }
         if(!['ANSI_NULLS','QUOTED_IDENTIFIER','ANSI_PADDING','ANSI_WARNINGS','ARITHABORT','CONCAT_NULL_YIELDS_NULL','NUMERIC_ROUNDABORT'].includes(setting))c.error('Unsupported SET context','SETTING')
         const value=c.take().kw
         context.settings[setting]=value
@@ -221,22 +257,39 @@ export function parse(text,side,o) {
           if(c.eat('WITH'))n.options=options(c)
         }else createIndex(c,add)
       }else if(c.eat('ALTER')){
-        if(c.eat('INDEX')){
+        if(c.eat('PARTITION')){
+          c.need('SCHEME')
+          const scheme=lookup(['@scheme',c.name()])
+          c.need('NEXT');c.need('USED')
+          scheme.native.nextUsed=c.done?null:c.name()
+        }else if(c.eat('INDEX')){
           const name=c.name();c.need('ON')
           const obj=lookup([...c.qualified(),'index',name])
-          c.need('DISABLE');obj.native.disabled=true
+          if(c.eat('DISABLE'))obj.native.disabled=true
+          else if(c.eat('SET')||c.eat('REBUILD')){
+            const rebuild=part[c.i-1].kw==='REBUILD'
+            if(rebuild)obj.native.disabled=false
+            if(!rebuild||c.eat('WITH'))obj.native.options={...obj.native.options,...options(c)}
+          }else c.error('Unsupported ALTER INDEX transition')
         }else{
           c.need('TABLE')
           const p=c.qualified(),table=lookup(p)
           let trust=true
           if(c.eat('WITH')){trust=!c.eat('NOCHECK');if(trust)c.need('CHECK')}
           if(c.eat('ADD')){
-            if(['DEFAULT','CONSTRAINT','CHECK','PRIMARY','UNIQUE','FOREIGN'].includes(c.kw)) constraint(c,p,add,null,trust)
-            else definition(c,p)
+            const parts=new Cursor([{kw:'('},...part.slice(c.i),{kw:')'}],c.options).list()
+            for(const v of parts){
+              if(['DEFAULT','CONSTRAINT','CHECK','PRIMARY','UNIQUE','FOREIGN'].includes(v.kw))constraint(v,p,add,null,trust)
+              else definition(v,p)
+              v.end()
+            }
+            c.i=part.length
           }else if(c.eat('DROP')){
             const kind=c.eat('COLUMN')?'column':(c.need('CONSTRAINT'),'constraint')
-            const obj=lookup([...p,kind,c.name()])
-            map.delete(key(obj.path,o))
+            do{
+              const obj=lookup([...p,kind,c.name()])
+              map.delete(key(obj.path,o))
+            }while(c.eat(','))
           }else if(c.eat('ALTER')){
             c.need('COLUMN')
             if(!c.here)c.error('Missing ALTER COLUMN name')
@@ -266,7 +319,11 @@ export function parse(text,side,o) {
         map.delete(key(obj.path,o))
       }else c.error('Unsupported or conditional structural statement','STRUCTURAL')
       c.end()
-    }catch(e){report(e,part)}
+    }catch(e){
+      if(!context.unsupported.some(u=>u.span.offset===span.offset))
+        context.unsupported.push({kind:e.code||'PARSE',span,tokens:part.map(t=>[t.kind,t.raw])})
+      report(e,part)
+    }
   }
   return {objects:[...map.values()],context,diagnostics}
 }

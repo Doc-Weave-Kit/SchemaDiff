@@ -18,13 +18,16 @@
 <a href="https://github.com/Doc-Weave-Kit/SchemaDiff">GitHub</a>
 <button id="lang">中文</button><button id="theme" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor"/></svg></button>
 </nav></header>
-<main data-version="0.1.0-preview.2">
+<main data-version="0.1.0-preview.3">
 <section class="title row"><div class="grow"><h1>SchemaDiff <small>Preview</small></h1>
 <p data-zh="在浏览器内比较 SQL Server 表结构。脚本不会上传或自动保存。">Compare SQL Server schemas locally. No uploads or autosave.</p></div>
 <select id="examples" aria-label="Synthetic examples"><option value="" data-zh="加载模拟示例">Synthetic examples</option>
 <option data-zh="扩展字段长度" value="expand">Widen a column</option><option data-zh="语义相同" value="same">Equivalent definitions</option>
 <option data-zh="新增非聚集索引" value="index">Add a nonclustered index</option><option data-zh="约束与索引" value="keys">Constraints &amp; indexes</option><option value="partial" data-zh="部分结构">Partial export</option>
-<option value="drift" data-zh="检测意外漂移">Unexpected drift</option><option value="cci" data-zh="分区列存储">Partitioned CCI</option></select>
+<option value="drift" data-zh="检测意外漂移">Unexpected drift</option><option value="check" data-zh="新增检查约束">Add CHECK constraint</option>
+<option value="rename" data-zh="重命名列（需手动映射）">Rename column (mapping required)</option>
+<option value="aligned" data-zh="创建对齐的列存储索引">Create aligned CCI</option>
+<option value="cci" data-zh="分区拆分（仅审查）">Partition split (review only)</option></select>
 <button id="reset" data-zh="全部清空">Clear all</button></section>
 <div id="editors"></div>
 <form id="options" autocomplete="off">
@@ -43,11 +46,11 @@
 <label><span data-zh="完整范围内的架构">Full scope schemas</span><input name="schemas" value="dbo"></label>
 <label><span data-zh="标识符匹配">Identifier matching</span><select name="names"><option value="exact" data-zh="精确">Exact</option><option value="ascii-ci" data-zh="忽略 ASCII 大小写">ASCII case-insensitive</option></select></label>
 </div>
-<label class="rename"><span data-zh="手动重命名映射（仅审查）">Rename mappings (review only)</span><input name="renames" maxlength="4096" placeholder="dbo.T.oldName -> dbo.T.newName"></label>
+<label class="rename"><span data-zh="手动重命名映射">Explicit rename mappings</span><input name="renames" maxlength="4096" placeholder="dbo.T.oldName -> dbo.T.newName"></label>
 <div id="flags"></div>
-<details><summary data-zh="高风险操作审查（不开放执行）">High-risk review only</summary><div id="riskFlags"></div></details>
-<p data-zh="生成脚本要求部分范围、精确匹配、dbo、Latin1_General_100_BIN2、完整导出声明及部署确认。仅限支持的普通堆表。">Scripts require Partial scope, exact names, dbo, Latin1_General_100_BIN2, complete export declarations and deployment confirmations. Only supported heap definitions qualify.</p>
-<p data-zh="始终启用事务和验证。删除、重建、分区移动和不兼容转换仅供人工审查。">Transactions and verification are mandatory. Drops, rebuilds, partition moves and incompatible conversions require manual review.</p>
+<details><summary data-zh="高风险操作授权">High-risk permissions</summary><div id="riskFlags"></div></details>
+<p data-zh="生成脚本需要精确匹配、dbo、Latin1_General_100_BIN2、完整导出声明和部署确认。默认使用部分范围。删除空表要求完整 dbo 范围，并同时授权删除表和列。">Scripts require exact names, dbo, Latin1_General_100_BIN2, complete exports and deployment confirmation. Use Partial scope by default. Dropping an empty table requires Full dbo scope and both table and column permissions.</p>
+<p data-zh="重命名或删除表、列之前，请核查外部引用。脚本使用事务和验证，可能扫描并锁定整表。请先检查备份、日志空间和 tempdb 容量。">Review external references before renaming or removing a table or column. Transactional checks can scan and lock whole tables. Check backups, log space and tempdb capacity first.</p>
 </section>
 </form>
 <section class="panel" id="results">

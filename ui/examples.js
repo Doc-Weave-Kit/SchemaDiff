@@ -8,5 +8,8 @@ export const examples={
   keys:[key,key.replace('(0)','(1)').replace('(Total);','(Total DESC);')],
   partial:[basic+'\nCREATE TABLE dbo.Legacy (Id int NULL);',basic],
   drift:[basic.replace('100','50'),basic.replace('100','200')],
+  aligned:[cci.slice(0,cci.indexOf('CREATE CLUSTERED')),cci],
+  check:[basic,basic+'\nALTER TABLE dbo.Customer WITH CHECK ADD CONSTRAINT CK_Id CHECK (Id >= 0);'],
+  rename:[basic,basic.replace('Name varchar','FullName varchar')],
   cci:[cci,cci.replace('1, 2','1, 2, 3')]
 }
