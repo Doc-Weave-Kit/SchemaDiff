@@ -68,3 +68,7 @@ Published browser smoke 52239604804 passed against https://doc-weave-kit.github.
 ## P5 · trial-only length and numeric boundaries
 
 98b30a1 enabled live-checked additive objects. Added opt-in trial checks for same-collation VARCHAR and NVARCHAR byte limits, including trailing spaces, and INT / BIGINT bounds. No general cast or lossy conversion. npm test passed 25 tests. Public conversion gate stays closed pending real database results.
+
+## Preview 0.1.0-preview.2 · release candidate
+
+dccb4cb passed run 52240041355 on SQL Server 2019 and 2022 including byte limits, trailing spaces and integer extremes. Exposed only those conversions with explicit acknowledgement, off by default. The follow-up CI uses public compare() for the conversion cases. Local npm test passed 26 tests. V1 remains incomplete. Never describe the preview as general production migration support.

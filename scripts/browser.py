@@ -40,7 +40,7 @@ with sync_playwright() as p:
     page.screenshot(path='/tmp/sdm.png',full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth')<=390
     assert set(page.evaluate('Object.keys(localStorage)'))=={'dwk-lang','dwk-theme'}
-    for name in ['same','partial','keys','drift','cci']:
+    for name in ['same','partial','keys','drift','cci','index']:
         page.select_option('#examples',name)
         page.wait_for_selector('#summary button')
         print(name,page.inner_text('#status'))

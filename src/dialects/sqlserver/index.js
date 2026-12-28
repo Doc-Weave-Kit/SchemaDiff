@@ -12,7 +12,7 @@ export const SQLServerDialect={
     strictOrder:false,completeColumns:false,completeIndexes:false,completeConstraints:false},
   capabilities:{
     column:readOnly,table:readOnly,constraint:readOnly,index:readOnly,partition:readOnly,
-    expand:heap,nullability:heap,'add-column':heap,'add-table':heap,'add-index':heap,'add-constraint':heap
+    expand:heap,nullability:heap,convert:heap,'add-column':heap,'add-table':heap,'add-index':heap,'add-constraint':heap
   },
   parse,key,normalize,scope,compare,
   validate(pair,o){

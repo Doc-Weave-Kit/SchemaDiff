@@ -18,12 +18,12 @@
 <a href="https://github.com/Doc-Weave-Kit/SchemaDiff">GitHub</a>
 <button id="lang">中文</button><button id="theme" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor"/></svg></button>
 </nav></header>
-<main>
+<main data-version="0.1.0-preview.2">
 <section class="title row"><div class="grow"><h1>SchemaDiff <small>Preview</small></h1>
 <p data-zh="在浏览器内比较 SQL Server 表结构。脚本不会上传或自动保存。">Compare SQL Server schemas locally. No uploads or autosave.</p></div>
 <select id="examples" aria-label="Synthetic examples"><option value="" data-zh="加载模拟示例">Synthetic examples</option>
 <option data-zh="扩展字段长度" value="expand">Widen a column</option><option data-zh="语义相同" value="same">Equivalent definitions</option>
-<option data-zh="约束与索引" value="keys">Constraints &amp; indexes</option><option value="partial" data-zh="部分结构">Partial export</option>
+<option data-zh="新增非聚集索引" value="index">Add a nonclustered index</option><option data-zh="约束与索引" value="keys">Constraints &amp; indexes</option><option value="partial" data-zh="部分结构">Partial export</option>
 <option value="drift" data-zh="检测意外漂移">Unexpected drift</option><option value="cci" data-zh="分区列存储">Partitioned CCI</option></select>
 <button id="reset" data-zh="全部清空">Clear all</button></section>
 <div id="editors"></div>

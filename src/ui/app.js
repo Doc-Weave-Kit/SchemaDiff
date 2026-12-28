@@ -13,10 +13,11 @@ const fields=form.elements
 const riskFlags={
   dropTable:['Review table drops','审查删除表'],dropColumn:['Review column drops','审查删除列'],
   dropIndex:['Review index drops','审查删除索引'],dropConstraint:['Review constraint drops','审查删除约束'],
-  convert:['Review conversions','审查类型转换'],dependencies:['Review dependency rebuilds','审查依赖重建'],
+  dependencies:['Review dependency rebuilds','审查依赖重建'],
   rebuild:['Review table rebuilds','审查重建表']
 }
 const labels={...riskFlags,
+  convert:['Allow reviewed size and integer conversions','允许已审查的长度与整数转换'],
   completeColumns:['All columns exported','已导出所有列'],completeConstraints:['All constraints exported','已导出所有约束'],
   completeIndexes:['All indexes exported','已导出所有索引'],strictOrder:['Compare column order','比较列顺序'],
   mapDatabases:['Map export databases to one scope','确认不同库名映射到同一范围'],rerun:['Allow reruns','允许重复运行'],
@@ -55,7 +56,7 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
     gutter.scrollTop=area.scrollTop%23
   }
   area.oninput=()=>{
-    for(const k of ['confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
+    for(const k of ['convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
     invalidate();lines()
   };area.onscroll=lines;lines()
   gutter.setAttribute('aria-hidden','true')

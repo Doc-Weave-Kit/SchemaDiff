@@ -49,3 +49,12 @@ test('reviewed narrowing counts bytes, rejects arbitrary conversions',()=>{
   assert.equal(trial(base,narrow.replace('nvarchar','varchar'),{convert:true}),null)
   assert.match(trial('CREATE TABLE T(a bigint NULL)','CREATE TABLE T(a int NULL)',{convert:true}).preflight,/-2147483648/)
 })
+test('conversion permission only unlocks the verified type pairs',()=>{
+  const base='CREATE TABLE T (a nvarchar(50) NULL);'
+  for(const type of ['varchar(20)','decimal(10,2)','nvarchar(max)','int']){
+    assert.equal(compare(base,base.replace('nvarchar(50)',type),{...settings,convert:true}).migration,'')
+  }
+  const reduced=base.replace('50','5')
+  assert.equal(compare(base,reduced,settings).migration,'')
+  assert.match(compare(base,reduced,{...settings,convert:true}).migration,/DATALENGTH/)
+})
