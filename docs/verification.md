@@ -2,7 +2,7 @@
 
 ## Reproduce the checks
 
-Use the source tree at [68860b6](https://github.com/Doc-Weave-Kit/SchemaDiff/tree/68860b6306fd37bb5996d94968026f39b7418404/src). The same browser files were introduced by [6eeab67](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/6eeab676e2fa679eb7c0b3b7a73aa86477ff5238). Documentation and black-box regression tests can advance independently of this build.
+Use the source tree at [5c6aeb9](https://github.com/Doc-Weave-Kit/SchemaDiff/tree/5c6aeb901f25f3ea38f2964a3697ef81413c9fe6/src). The same browser files were introduced by [6eeab67](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/6eeab676e2fa679eb7c0b3b7a73aa86477ff5238). Documentation and black-box regression tests can advance independently of this build.
 
 | Check | Command or setup | Evidence |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Use the source tree at [68860b6](https://github.com/Doc-Weave-Kit/SchemaDiff/tre
 | Resource bound | `node --max-old-space-size=256 scripts/benchmark.js` compares 2,500 tables in reverse order on each side including native types and indexes. The test materializes JSON and fails over 20 seconds. | [Runner](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52284025274/job/161690957544) recorded 1,011 ms and process peak RSS of 308,488 KiB. V8 old space is only part of process memory. |
 | Browser | Serve dist on 127.0.0.1 port 8123. Install Playwright 1.51.0 and WebKit. Run `CHROME="$(which google-chrome)" EXPECT_SQL=1 python scripts/browser.py` and `python scripts/webkit.py`. | [Chromium](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52284025274/job/161690958059) and [WebKit](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52284025255). Mobile coverage uses the Playwright iPhone 13 profile, not physical hardware. |
 | Independent grammar | `bash scripts/reference.sh` uses .NET 8 and Microsoft.SqlServer.TransactSql.ScriptDom 161.8901.0 with the 150 and 160 parsers. | [262 cases](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52283812919/job/161690248391) including export syntax, invalid inputs, emitted SQL and inner dynamic batches. Parser acceptance alone cannot verify data behavior. |
-| Database | Run `bash scripts/integration.sh 2019` and `bash scripts/integration.sh 2022` in sequence on a disposable Docker host. Review the Developer license first. | [Public comparison API](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52283148482) and [test history](../PROGRESS.md). |
+| Database | Run `bash scripts/integration.sh 2019` and `bash scripts/integration.sh 2022` in sequence on a disposable Docker host. Review the Developer license first. | [Public comparison API](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52283148482) and [isolated suites](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285202958). |
 
 The two official Linux images are SQL Server Developer 2019 CU28 (15.0.4385.2, 2019-CU28-ubuntu-20.04) and 2022 CU16 (16.0.4165.4, 2022-CU16-ubuntu-22.04). Each job creates only synthetic Trial and Reference databases. No server port is published. SQLCMD returns a nonzero exit on failures. Negative tests assert both the exit status and the expected error. A readiness timeout, skipped engine or unexpected error cannot count as evidence.
 

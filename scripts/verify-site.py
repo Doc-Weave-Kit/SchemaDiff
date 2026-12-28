@@ -8,12 +8,14 @@ with sync_playwright() as p:
     page.goto('https://doc-weave-kit.github.io/')
     card=page.locator('article.project').filter(has_text='SchemaDiff')
     assert card.count()==1
+    assert 'Rowstore and columnstore indexes' in card.inner_text()
     assert card.locator('a[href$="/docs/coverage.md"]').count()==1
     link=card.locator('a[href="/SchemaDiff/"]')
     assert link.is_visible()
     page.click('#lang')
     page.click('#theme')
     assert '打开预览' in link.inner_text()
+    assert '行存与列存索引比较' in card.inner_text()
     theme=page.locator('html').get_attribute('data-theme')
     link.click()
     page.wait_for_url('https://doc-weave-kit.github.io/SchemaDiff/')
