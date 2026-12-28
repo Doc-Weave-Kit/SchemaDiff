@@ -75,7 +75,8 @@ assert.match(sql(expand),/Applied/)
 assert.match(sql(expand),/Skipped/)
 sql("IF COL_LENGTH('OneColumn','v')<>200 OR NOT EXISTS(SELECT 1 FROM OneColumn WHERE DATALENGTH(v)=3) THROW 52003,'Expansion failed',1;")
 sql('DROP TABLE OneColumn')
-for(const definition of ['v int IDENTITY NOT NULL','v AS CAST(1 AS varchar(100))','v varchar(100) NULL DEFAULT (0)','v varchar(100) NULL, extra int NULL']){
+for(const definition of ['v int IDENTITY(1,1) NOT NULL','id int NOT NULL, v AS CAST(id AS varchar(100))','v varchar(100) NULL DEFAULT (0)','v varchar(100) NULL, extra int NULL']){
+  console.log('Testing drift',definition)
   sql('CREATE TABLE OneColumn ('+definition+')')
   sql(expand,'Trial',/Unexpected schema/)
   sql('DROP TABLE OneColumn')
@@ -92,3 +93,35 @@ sql('CREATE VIEW dbo.Dependency AS SELECT v FROM dbo.OneColumn')
 sql(expand,'Trial',/Unexpected schema/)
 sql('DROP VIEW dbo.Dependency')
 console.log('Public API passed isolated expansion, identity, computed, default, nullability and view checks')
+
+const additions=[
+  'CREATE NONCLUSTERED INDEX IX ON dbo.Items (a DESC, b ASC) INCLUDE(c);',
+  'CREATE UNIQUE NONCLUSTERED INDEX IX ON dbo.Items(a);',
+  'ALTER TABLE dbo.Items ADD CONSTRAINT PK_Items PRIMARY KEY NONCLUSTERED (a,b);',
+  'ALTER TABLE dbo.Items ADD CONSTRAINT UQ_Items UNIQUE NONCLUSTERED (b);',
+  'ALTER TABLE dbo.Items ADD CONSTRAINT DF_Items DEFAULT ((7)) FOR b;'
+]
+const items='CREATE TABLE dbo.Items (a int NOT NULL,b bigint NOT NULL,c varchar(10) NULL);'
+const details=`SELECT i.name,i.type,i.is_unique,i.is_primary_key,i.is_unique_constraint,c.name,k.key_ordinal,k.is_descending_key,k.is_included_column
+ FROM sys.indexes i JOIN sys.index_columns k ON k.object_id=i.object_id AND i.index_id=k.index_id
+ JOIN sys.columns c ON c.object_id=i.object_id AND c.column_id=k.column_id WHERE i.object_id=OBJECT_ID('dbo.Items') ORDER BY c.name;
+ SELECT name,definition FROM sys.default_constraints WHERE parent_object_id=OBJECT_ID('dbo.Items');`
+for(const add of additions){
+  const script=trial(items,items+add,{version}).migration
+  sql(items);sql(items+add,'Reference')
+  sql("INSERT Items VALUES(1,1,'a'),(1,1,'b')")
+  if(!add.includes('DEFAULT')&&!add.includes('INDEX IX ON dbo.Items (a DESC')){
+    sql(script,'Trial',/Duplicate keys/)
+  }
+  sql("DELETE FROM Items WHERE c='b'")
+  assert.match(sql(script),/Applied/)
+  assert.match(sql(script),/Skipped/)
+  assert.equal(sql(details),sql(details,'Reference'))
+  sql("IF NOT EXISTS(SELECT 1 FROM Items WHERE a=1 AND b=1 AND c='a') THROW 52004,'Lost row',1;")
+  sql('DROP TABLE Items')
+  sql('DROP TABLE Items','Reference')
+  sql(items+(add.includes('DEFAULT')?add.replace('7','9'):add.includes('INDEX')?'CREATE INDEX IX ON Items(b DESC);':add.replace('(a,b)','(b,a)').replace('(b);','(a);')))
+  sql(script,'Trial',/Unexpected schema/)
+  sql('DROP TABLE Items')
+}
+console.log('Verified secondary index, PK, UQ and default guards')

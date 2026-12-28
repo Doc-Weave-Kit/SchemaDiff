@@ -54,3 +54,7 @@ UI 7f67eb7. Run 52239029855 reached the end of the browser assertions including 
 ## P3 / P7 · regression matrix
 
 15a8935 browser job 161544370267 passed clipboard, download, examples, language, theme and 390px responsive checks. npm test passed 20 tests, including 500 malformed fixtures, 2,000-table permutation, category completeness, FK candidate keys and deterministic migration checks. Added a public-API varchar(100) to varchar(200) live exercise and negative cases. Awaiting both SQL jobs for the added exercise.
+
+## P5 / P6 · additive secondary objects
+
+Pages deployment 52239352463 succeeded from 15a8935 via gh-pages e49ab66. Added published browser check. 712fede live job 161544951880 passed initial drift matrix and isolated expansion but failed while creating a negative test table. Changed computed-only fixture to use a stored base column and added per-case logs. Added trial-only named integer defaults, nonclustered indexes, nonclustered PK and UQ. npm test passed 21 tests. Do not expose secondary objects before live jobs pass.

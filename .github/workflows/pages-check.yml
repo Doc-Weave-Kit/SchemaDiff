@@ -1,0 +1,19 @@
+name: Published browser smoke
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["pages build and deployment"]
+    types: [completed]
+  push:
+    paths: ['.github/workflows/pages-check.yml']
+permissions:
+  contents: read
+jobs:
+  published:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          python -m pip install playwright==1.51.0
+          SITE=https://doc-weave-kit.github.io/SchemaDiff/ CHROME="$(which google-chrome)" EXPECT_SQL=1 python scripts/browser.py
