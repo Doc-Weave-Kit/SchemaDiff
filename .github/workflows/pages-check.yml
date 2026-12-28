@@ -17,3 +17,4 @@ jobs:
       - run: |
           python -m pip install playwright==1.51.0
           SITE=https://doc-weave-kit.github.io/SchemaDiff/ CHROME="$(which google-chrome)" EXPECT_SQL=1 python scripts/browser.py
+          python scripts/verify-site.py

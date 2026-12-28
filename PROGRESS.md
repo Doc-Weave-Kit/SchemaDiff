@@ -1,5 +1,6 @@
 # SchemaDiff — development progress
 
+Current status · 0.1.0-preview.2, SQL Server only. See the final section for the latest evidence and next steps. Earlier entries are chronological checkpoints.
 ## 2026-12-28 — initial design
 
 - Repository initialized with Apache License 2.0.
@@ -76,3 +77,11 @@ dccb4cb passed run 52240041355 on SQL Server 2019 and 2022 including byte limits
 ## P7 · independent browser and parser checks
 
 18d6e66 local npm run check, npm test (26 passed), npm run build and diff checks passed. Organization card and diagram updated in Doc-Weave-Kit/doc-weave-kit.github.io at bf4ca05, deployment 52240499087 succeeded. Added CI-only WebKit and ScriptDom tests, pending first run. The SQL integration runs are separate from those checks.
+
+## 2026-12-28 · published scope and next work
+
+- Source 18d6e66 passed GitHub Actions 52240483112 (26 unit/contract cases, syntax and type checks, build, Chrome, SQL Server 2019 and 2022). Public API tests covered both supported conversions and all secondary additions. The exact src tree was pushed to gh-pages at 560b7ef. The organization entry is a preview, per user request.
+- Test tooling 86c51bd added TSql150Parser and TSql160Parser checks. Job 161549926957 matched all 30 accepted/rejected fixtures. These measure syntax acceptance only.
+- Next implement typed dependencies and guards for existing indexes and constraints, then FK/CHECK validation, additional storage and partition metadata. Broaden collation and deployment privileges only after fixture verification. Do not drop or rebuild dependent objects automatically. Dedicated approval and recovery designs are still required for destructive paths. Complete real-device, concurrency and independent safety reviews before a production release.
+
+Pages run 52240984064 succeeded at https://doc-weave-kit.github.io/SchemaDiff/. WebKit job 161549927285 passed mobile viewport, UTF-16 file import, local-only requests and worker cancellation. Added a live navigation check for the project card, version marker, coverage link and shared language/theme. No real iPhone was used.

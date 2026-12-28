@@ -27,4 +27,8 @@ Recognition is a subset grammar. It does not establish SQL Server validity. Do n
 
 [Heap and secondary fixtures](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52239604600) and [conversion fixtures](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52240041355) run in disposable Linux containers. Tests compare independently created reference tables, preserved values, duplicate and NULL rejection, drift, rollback, repeat execution, ambient transactions, database and permission guards. [Browser smoke](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52239604804) covers the deployed preview in Chrome.
 
-No verified support for other builds or editions, online operations, database-wide convergence, cross-server metadata, live concurrent DDL, all SSMS options or data movement. ScriptDom differential testing, WebKit and real-device testing, exhaustive security and independent release reviews remain open. Read [TODO](../TODO.md) and [PROGRESS](../PROGRESS.md) before extending support.
+No verified support for other builds or editions, online operations, database-wide convergence, cross-server metadata, live concurrent DDL, all SSMS options or data movement. Real-device testing, exhaustive security and independent release reviews remain open. Read [TODO](../TODO.md) and [PROGRESS](../PROGRESS.md) before extending support.
+
+The [ScriptDom comparison](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52240912521) checks 15 synthetic inputs against each of the 150 and 160 parsers. Run bash scripts/reference.sh with Node, .NET 8 and access to NuGet. These fixtures do not establish complete grammar support.
+
+Mobile WebKit passed a 390px viewport check, UTF-16 file import, local network request checks and cancellation on edit in the same compatibility workflow. This is browser emulation.
