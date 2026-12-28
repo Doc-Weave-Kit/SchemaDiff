@@ -11,6 +11,7 @@ const tr=(en,cn)=>zh?cn:en
 const form=$('options')
 const fields=form.elements
 const riskFlags={
+  columnstore:['Allow aligned columnstore creation','允许在原分区布局上创建列存储索引'],
   dropTable:['Review table drops','审查删除表'],dropColumn:['Review column drops','审查删除列'],
   dropIndex:['Allow reviewed index drops','允许删除已审查的索引'],dropConstraint:['Allow reviewed constraint drops','允许删除已审查的约束'],
   dependencies:['Allow dependency replacement','允许重建已审查的依赖'],

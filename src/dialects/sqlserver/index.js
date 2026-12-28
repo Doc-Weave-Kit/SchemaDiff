@@ -39,7 +39,7 @@ export const SQLServerDialect={
       if(s.possibleRename)s.review={code:'POSSIBLE_RENAME',severity:'warning',path:s.possibleRename,remedy:'Supply a one-to-one mapping only after checking external references.'}
     }
     const groups=recipe(steps,pair,o)
-    if(groups?.some(g=>g.physical||g.review||[...g.columns.values(),...(g.old?.values()||[])].some(n=>n.identity||n.type.name==='decimal'||n.type.length==='max')))
+    if(groups?.some(g=>g.review||[...g.before,...g.after].some(x=>x.filter||Object.keys(x.opts||{}).length)||[...g.columns.values(),...(g.old?.values()||[])].some(n=>n.identity||n.type.name==='decimal'||n.type.length==='max')))
       for(const s of steps)s.blockers.push('AWAITING_MATRIX')
     if(groups){
       for(const s of steps){

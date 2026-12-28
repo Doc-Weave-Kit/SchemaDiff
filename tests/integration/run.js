@@ -18,6 +18,8 @@ import {relations} from './relations.js'
 import {columnstore} from './columnstore.js'
 import {reviewedCases} from "./reviewed.js"
 import {precision} from "./precision.js"
+import {filtered} from "./filtered.js"
+filtered(sql,version)
 precision(sql,version)
 reviewedCases(sql,version)
 columnstore(sql,version)

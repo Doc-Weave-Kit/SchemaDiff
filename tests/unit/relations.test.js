@@ -47,3 +47,12 @@ test('decimal rounding, MAX, and unchanged identity metadata',()=>{
   assert.match(r.verify,/sys.identity_columns/)
   assert.equal(trial(a,b.replace('2,3','2,4'),{convert:true}),null)
 })
+test('filtered index options are typed, never replay expressions',()=>{
+  const base=a+' CREATE INDEX IX ON T(id) INCLUDE(v) WHERE v IS NOT NULL WITH(FILLFACTOR=80)'
+  const changed=base.replace('80','90')
+  const r=trial(base,changed,{dependencies:true})
+  assert.match(r.migration,/j.fill_factor =80/)
+  assert.match(r.migration,/WHERE \[v\] IS NOT NULL WITH \(FILLFACTOR = 90\)/)
+  assert.match(r.verify,/j.filter_definition/)
+  assert.equal(trial(a,changed.replace('IS NOT NULL','IS NOT NULL OR id=1')),null)
+})
