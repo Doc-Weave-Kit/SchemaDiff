@@ -12,6 +12,7 @@ export const SQLServerDialect={
     strictOrder:false,completeColumns:false,completeIndexes:false,completeConstraints:false},
   capabilities:{
     column:readOnly,table:readOnly,constraint:readOnly,index:readOnly,partition:readOnly,
+    'drop-index':heap,'drop-constraint':heap,'change-index':heap,'change-constraint':heap,
     expand:heap,nullability:heap,convert:heap,'add-column':heap,'add-table':heap,'add-index':heap,'add-constraint':heap
   },
   parse,key,normalize,scope,compare,
@@ -33,7 +34,7 @@ export const SQLServerDialect={
       }
     }
     const groups=recipe(steps,pair,o)
-    if(groups?.some(g=>g.physical||g.before.length||g.after.length>1||g.after.some(x=>!x.name||['CK','FK'].includes(x.kind))))
+    if(groups?.some(g=>g.physical||g.review))
       for(const s of steps)s.blockers.push('AWAITING_MATRIX')
     if(!groups)for(const s of steps){
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')

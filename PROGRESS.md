@@ -97,3 +97,7 @@ After f8f5e06, added contextual nullability, forward alias resolution, typed XML
 ## P6 · aligned columnstore trial
 
 7807df1 covered native semantics. Added opt-in creation and verification templates for CCI, NCCI and aligned integer partition schemes, archive compression and ordered CCI on SQL Server 2022. npm test passed 34 tests. Dry construction of fixtures exercised the generator only. Feature remains blocked in the public adapter until the server matrix succeeds. First relational job 161679108833 passed on 2019.
+
+## P4–P5 · reviewed operations
+
+f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relational paths and added gated isolated schema, exact rename, empty table and all-NULL column removal trials. No row-bearing table or populated column removal is allowed. npm test passed 35 cases. Awaiting live rollback, reference and rerun evidence. Columnstore trial 948498d pending.

@@ -12,8 +12,8 @@ const form=$('options')
 const fields=form.elements
 const riskFlags={
   dropTable:['Review table drops','审查删除表'],dropColumn:['Review column drops','审查删除列'],
-  dropIndex:['Review index drops','审查删除索引'],dropConstraint:['Review constraint drops','审查删除约束'],
-  dependencies:['Review dependency rebuilds','审查依赖重建'],
+  dropIndex:['Allow reviewed index drops','允许删除已审查的索引'],dropConstraint:['Allow reviewed constraint drops','允许删除已审查的约束'],
+  dependencies:['Allow dependency replacement','允许重建已审查的依赖'],
   rebuild:['Review table rebuilds','审查重建表']
 }
 const labels={...riskFlags,
@@ -58,7 +58,7 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
     gutter.scrollTop=area.scrollTop%23
   }
   area.oninput=()=>{
-    for(const k of ['convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
+    for(const k of [...Object.keys(riskFlags),'convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
     invalidate();lines()
   };area.onscroll=lines;lines()
   gutter.setAttribute('aria-hidden','true')

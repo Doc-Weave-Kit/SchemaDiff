@@ -25,3 +25,15 @@ test('foreign keys and checks have typed metadata and data guards',()=>{
   assert.equal(trial(a,a+check.replace('v >= 0','ABS(v)>0')),null)
   assert.equal(trial(a+b,a+b+fk+' ON DELETE CASCADE'),null)
 })
+test('reviewed operations are isolated, reject unapproved changes and guard data',()=>{
+  const b=a.replace(', v int NULL','')
+  assert.equal(trial(a,b,{dropColumn:true}),null)
+  const r=trial(a,b,{dropColumn:true,referencesReviewed:true})
+  assert.match(r.migration,/TABLOCKX,HOLDLOCK/)
+  assert.match(r.preflight,/IS NOT NULL/)
+  assert.doesNotMatch(r.preflight,/DROP COLUMN|TABLOCKX/)
+  assert.equal(trial(a,'',{dropTable:true,dropColumn:true,referencesReviewed:true,full:true,schemas:['dbo']}).migration.includes('DROP TABLE'),true)
+  const o={renames:'dbo.T.v -> dbo.T.newName',referencesReviewed:true,allowRename:true}
+  assert.equal(trial(a,a.replace('v int','newName bigint'),o),null)
+  assert.match(trial(a,a.replace('v int','newName int'),o).migration,/sp_rename/)
+})

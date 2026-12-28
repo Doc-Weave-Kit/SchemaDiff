@@ -1,4 +1,5 @@
 // Closed grammar for ordinary PRIMARY heaps. No expression or input SQL is replayed.
+import {reviewed,reviewState,reviewData} from './reviewed.js'
 import {attach,relationPredicates} from './relations.js'
 import {physicalRecipe,physicalState,placement} from './physical.js'
 import {complete} from './plan.js'
@@ -36,9 +37,11 @@ function heaps(snapshot,o){
 }
 
 export function recipe(steps,pair,o){
-  if(o.matchConstraints||o.matchIndexes||o.renames || o.full || o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
+  if(o.matchConstraints||o.matchIndexes|| o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
     !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
     !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
+  if(o.renames||o.full||steps.some(s=>['add-schema','drop-column','drop-table'].includes(s.feature)))
+    return reviewed(steps,pair,o,{heaps,quote,safe,literal})
   if(steps.some(s=>s.after?.native.columnstore))return physicalRecipe(steps,pair,o,{safe,quote,heaps})
   const before=heaps(pair.current,o),after=heaps(pair.target,o)
   if(!before||!after||!after.size||after.size>16||steps.length>64)return null
@@ -139,6 +142,12 @@ function checkData(g){
   return checks.join('\n')
 }
 function pre(g,o){
+  if(g.review){
+    const old=reviewState(g,false,o,{state,literal,eq}),target=reviewState(g,true,o,{state,literal,eq})
+    const data=reviewData(g,quote,dynamic)
+    return `IF NOT (${old})${o.rerun?' AND NOT ('+target+')':''} THROW 51005, 'Unexpected schema or dependency', 1;
+${data?'IF '+old+' '+data.replace(' WITH (TABLOCKX,HOLDLOCK)',''):''}`
+  }
   const target=state(g,g.columns,o),old=state(g,g.old,o)
   const changed=g.physical||!g.old||g.ops.length||g.addition.length||g.removal.length
   const conflicts=g.addition.filter(x=>x.kind!=='IX'&&x.name&&!g.removal.some(r=>r.name===x.name))
@@ -149,9 +158,25 @@ ${conflicts.join('\n')}
 ${checkData(g)}`
 }
 function post(g,o){
+  if(g.review)return `IF NOT (${reviewState(g,true,o,{state,literal,eq})}) THROW 51007, 'Target mismatch', 1;`
   return `IF NOT (${state(g,g.columns,o)}) THROW 51007, 'Target mismatch in ${g.table}', 1;`
 }
 function write(g,o){
+  if(g.review){
+    const old=reviewState(g,false,o,{state,literal,eq})
+    return `IF ${old}
+BEGIN
+${reviewData(g,quote,dynamic)}
+IF NOT (${old}) THROW 51008, 'Concurrent drift', 1;
+${dynamic(g.review.ddl)}
+${post(g,o)}
+PRINT N'Applied ${g.table}';
+END
+ELSE
+BEGIN
+${o.rerun?post(g,o)+"\nPRINT N'Skipped "+g.table+"';":"THROW 51010, 'Expected original state', 1;"}
+END;`
+  }
   if(!g.physical&&g.old&&!g.ops.length&&!g.removal.length&&!g.addition.length)return ''
   const lines=[],intermediate=new Map(g.old),extras=[...g.before]
   function transition(sql,advance){

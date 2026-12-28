@@ -16,6 +16,8 @@ function sql(text,db='Trial',error){
 for(const db of ['Trial','Reference'])sql('CREATE DATABASE '+db+' COLLATE Latin1_General_100_BIN2;','master')
 import {relations} from './relations.js'
 import {columnstore} from './columnstore.js'
+import {reviewedCases} from "./reviewed.js"
+reviewedCases(sql,version)
 columnstore(sql,version)
 relations(sql,version)
 sql(target,'Reference')
