@@ -113,3 +113,7 @@ f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relati
 ## P6 · columnstore evidence and filter trial
 
 948498d passed 52281137036 on both engines including ordered CCI on SQL Server 2022, NCCI and aligned integer partitions with archive compression. Exposed the columnstore opt-in. After dependency commit 2c5fe89 added trial-only IS NULL / IS NOT NULL filtered indexes, verified INCLUDE/key direction predicates and a closed option list. npm test passed 38 tests. Rebuilding requires explicit dependency approval and forbids unknown storage, options or compression.
+
+## P7 · contention and cyclic constraints
+
+6d7c5df SQL Server 2019 job 161684306772 reported Msg 1934 when creating the independent filtered-index fixture with SQLCMD defaults. Added -I to use quoted identifiers for this session, retaining all script checks. Added two-session lock timeout, concurrent drift and cyclic FK fixtures. JS syntax checks and 38 local tests passed. Awaiting live evidence.

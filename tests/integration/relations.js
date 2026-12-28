@@ -50,3 +50,24 @@ export function relations(sql,version){
   for(const db of ['Trial','Reference'])sql('DROP TABLE ChildKey; DROP TABLE ParentKey;',db)
   console.log('Verified CHECK, anonymous default, composite FK, retained index, replacement and removal')
 }
+
+export function cyclic(sql,version){
+  const ddl=['NorthSide','SouthSide'].map(t=>'CREATE TABLE '+t+' (id int NOT NULL,ref int NULL, CONSTRAINT PK_'+t+' PRIMARY KEY NONCLUSTERED(id));').join(' ')
+  const fks=['NorthSide','SouthSide'].map((t,i)=>'ALTER TABLE '+t+' ADD CONSTRAINT FK_'+t+' FOREIGN KEY (ref) REFERENCES '+(i?'NorthSide':'SouthSide')+'(id);').join(' ')
+  const r=trial(ddl,ddl+fks,{version})
+  assert.ok(r)
+  sql(ddl+' INSERT NorthSide VALUES(1,2); INSERT SouthSide VALUES(2,1);')
+  sql(ddl+fks,'Reference')
+  sql(r.migration.replace("PRINT N'Applied [dbo].[NorthSide]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
+  sql("IF EXISTS(SELECT * FROM sys.foreign_keys WHERE name IN ('FK_NorthSide','FK_SouthSide')) THROW 52105,'Partial FK',1;")
+  assert.match(sql(r.migration),/Applied/)
+  assert.equal(sql(r.migration).match(/Skipped/g)?.length,2)
+  sql(trial(ddl,ddl+fks,{version,rerun:false}).migration,'Trial',/Unexpected schema/)
+  const check="SELECT name,OBJECT_NAME(parent_object_id),OBJECT_NAME(referenced_object_id),is_not_trusted,is_disabled FROM sys.foreign_keys WHERE name IN ('FK_NorthSide','FK_SouthSide') ORDER BY name"
+  assert.equal(sql(check),sql(check,'Reference'))
+  sql("IF NOT EXISTS(SELECT 1 FROM NorthSide n JOIN SouthSide s ON n.id=s.ref AND s.id=n.ref) THROW 52106,'Lost relationship',1;")
+  sql("ALTER TABLE NorthSide NOCHECK CONSTRAINT FK_NorthSide")
+  sql(r.migration,'Trial',/Unexpected schema/)
+  for(const db of ['Trial','Reference'])sql('ALTER TABLE NorthSide DROP CONSTRAINT FK_NorthSide; ALTER TABLE SouthSide DROP CONSTRAINT FK_SouthSide; DROP TABLE NorthSide,SouthSide;',db)
+  console.log('Verified cyclic foreign keys')
+}

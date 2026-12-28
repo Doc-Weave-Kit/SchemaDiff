@@ -14,7 +14,7 @@ jobs:
       - run: npx --yes --package typescript@5.9.3 tsc --allowJs --checkJs --noEmit --target es2022 --module nodenext src/core/*.js
   sqlserver:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 18
     strategy:
       fail-fast: false
       matrix:

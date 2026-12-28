@@ -5,7 +5,7 @@ const version=Number(process.argv[2])
 assert.ok([2019,2022].includes(version))
 function sql(text,db='Trial',error){
   const r=spawnSync('docker',['exec','-i','schemadiff-test','/bin/bash','-c',
-    'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -b -C -S localhost -U sa -d '+db+' -h -1 -W -x'],
+    'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -I -b -C -S localhost -U sa -d '+db+' -h -1 -W -x'],
     {input:'SET NOCOUNT ON;\nGO\n'+text+'\nGO\n',encoding:'utf8',timeout:60000})
   if(r.error)throw r.error
   const log=r.stdout+r.stderr
@@ -14,16 +14,19 @@ function sql(text,db='Trial',error){
   return log.trim()
 }
 for(const db of ['Trial','Reference'])sql('CREATE DATABASE '+db+' COLLATE Latin1_General_100_BIN2;','master')
-import {relations} from './relations.js'
+import {relations,cyclic} from './relations.js'
 import {columnstore} from './columnstore.js'
 import {reviewedCases} from "./reviewed.js"
 import {precision} from "./precision.js"
 import {filtered} from "./filtered.js"
 filtered(sql,version)
+cyclic(sql,version)
 precision(sql,version)
 reviewedCases(sql,version)
 columnstore(sql,version)
 relations(sql,version)
+import {contention} from './concurrency.js'
+await contention(sql,version)
 sql(target,'Reference')
 sql(current)
 sql("INSERT A VALUES(7,'ab  '); INSERT B VALUES(N'東京  ');")
