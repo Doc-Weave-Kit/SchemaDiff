@@ -10,7 +10,7 @@ docker run --name schemadiff-test --detach -e ACCEPT_EULA=Y -e MSSQL_PID=Develop
 trap 'docker rm -f schemadiff-test' EXIT
 for i in {1..60}; do
   if docker exec schemadiff-test /bin/bash -c 'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; /opt/mssql-tools18/bin/sqlcmd -C -b -S localhost -U sa -Q "SELECT @@VERSION"'; then
-    node tests/integration/run.js "$1"
+    node tests/integration/run.js "$1" "${2:-all}"
     exit 0
   fi
   sleep 3

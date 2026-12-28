@@ -7,3 +7,18 @@
 5. Use a fresh SSMS connection directly to the confirmed database. Disable SQLCMD mode. Never add USE or wrap in a transaction. Run standalone preflight first. Review all emitted SQL. The migration repeats checks inside its transaction and sets XACT_ABORT, LOCK_TIMEOUT and ANSI options for this session. Close the session afterwards.
 6. Only an exact old group may change. A converged group skips in rerunnable mode. Mixed unrecognized states stop. A constraint name conflict, unmodeled dependencies, invalid data or catalog mismatch throws. Errors caught inside the transaction roll back the owned transaction and rethrow. PRINT messages before COMMIT do not prove success.
 7. After a confirmed commit, run standalone verification and independent row/value checks. On interruption or unexpected state, preserve logs, inspect the connection and transaction, compare fresh exports and follow the approved recovery plan. Never infer success from a lost connection.
+
+## Review the exact operation
+
+- The migration acquires an application lock and takes exclusive table locks for existing ordinary groups in the old state. Data checks run again within the transaction. Removal checks take exclusive locks before destructive DDL. Standalone preflight leaves these exclusive locks out. Keep the full maintenance window in effect across all steps.
+- When approving a backfill, check the business meaning of the literal for every existing row. Verify the default also belongs on future inserts. A successful rerun verifies schema only and does not reset changed values.
+- Approving dependency replacement allows temporary removal and restoration of the listed definitions. Check the Plan tab for each action. Investigate grants, extended properties, user statistics and out-of-scope dependencies instead of deleting them to bypass a guard.
+- Allow space for full scans, columnstore construction, sorting, the transaction log, tempdb and rollback. No script requests an edition-specific online fallback. Watch for blocking and plan a recovery window on multi-million-row tables.
+
+| Error | What to check before retrying |
+| --- | --- |
+| 51000–51004 | Connection, transaction ownership, database, version, collation, metadata visibility and DDL triggers. |
+| 51005, 51007–51010, 51013 | Refresh exports, inspect object definitions, constraint names and dependencies, then reconcile any partial state. |
+| 51011 | Check for another deployment and coordinate exclusive access. Native SQL Server lock errors can also surface. |
+| 51006, 51012, 51014–51019 | Investigate NULLs, duplicate keys, overflow, excess bytes, invalid CHECK values, orphan keys or decimal rounding. Never silently change data to force a pass. |
+| 51021–51022 | Removal would discard values or a backfill failed its data check. Stop and review the migration. |

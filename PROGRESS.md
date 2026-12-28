@@ -1,6 +1,6 @@
 # SchemaDiff — development progress
 
-Current status · 0.1.0-preview.2, SQL Server only. See the final section for the latest evidence and next steps. Earlier entries are chronological checkpoints.
+Current status · 0.1.0-preview.3, SQL Server only. See the final section for the latest evidence and next steps. Earlier entries are chronological checkpoints.
 ## 2026-12-28 — initial design
 
 - Repository initialized with Apache License 2.0.
@@ -139,3 +139,11 @@ Added a separate opt-in for one new NOT NULL integer column with a named literal
 ## P7 · independent references and resource limits
 
 6eeab67 passed ScriptDom and mobile WebKit in 52283812919. The reference job compares 262 versioned inputs, including the generated migration, verification, preflight and nested dynamic batches. Strengthened independent database comparisons for anonymous defaults, CHECK constraints, replacement and removal of indexes and both nullability directions. Added a CI performance gate. Local Node 24.24.0 with a 256 MiB old-space limit processed 2,500 tables on each side plus JSON in 2,124 ms with peak process RSS of 303,844 KiB. This measures a synthetic workload, not a universal memory guarantee.
+
+## P7 / P9 · audit and publication checks
+
+7ec2049 passed both SQL Server versions via the public API in 52283148482. 68860b6 passed the benchmark and Chromium jobs of 52284025274 and the WebKit / ScriptDom workflow 52284025255. Updated README in both languages, the coverage matrix, the safety checklist and the architecture decision. The [verification record](docs/verification.md) distinguishes live, emulated and unverified environments. Mobile evidence is Playwright WebKit with iPhone 13 parameters. No physical phone was attached.
+
+Added a separate three-node transitive closure oracle (512 graphs), explicit composite FK edges, injection and browser policy checks. npm test passed 45 tests locally. Reviewed all remaining gates and the common preflight, mutation and postcondition paths. Added an exact-content check for the 25 files served from the Pages root. The independent review and production release rows stay open. Automated regression and parser cross-checks cannot certify independent security approval.
+
+268e3a8 passed both real server jobs in 52283421507. The additional nullability regression in 68860b6 failed after the test dropped and recreated OneColumn without reseeding it. The earlier guard checks and both extended relational runs had passed by then. Added a fresh seed and an explicit assertion before migration. Split the two SQL Server jobs into six isolated suites per engine for shorter feedback and fewer dependencies between fixtures. Both standalone integration commands still run the entire matrix. No application files changed. Awaiting the corrected database runs before publishing.

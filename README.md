@@ -8,9 +8,17 @@ Compare SQL Server table exports in the browser and review a guarded migration p
 
 1. Select **Synthetic examples → Widen a column**, or paste CURRENT on the left and TARGET on the right. UTF-8 and BOM-marked UTF-16 files are accepted. Compare with Ctrl/⌘ + Enter. Esc cancels a running comparison.
 2. Under **Comparison & safety**, set the actual deployment database, SQL Server version, collation and default schema. Confirm a logical mapping only if differing export database names are intentional. Exact identifier matching is the default. ASCII case folding is a comparison-only policy.
-3. Partial scope follows TARGET tables. An unlisted CURRENT table stays outside the plan. Unconfirmed omissions are unknown. Full scope requires a comma-separated schema list and complete columns, constraints and indexes. Full scope is comparison-only.
-4. Review source diagnostics, property changes, risks and dependencies. Click a diagnostic to return to its location. A rename mapping such as `dbo.T.Old -> dbo.T.New` records manual review intent. Separate mappings with commas.
+3. Partial scope follows TARGET tables. An unlisted CURRENT table stays outside the plan. Unconfirmed omissions are unknown. Full scope requires a comma-separated schema list and complete columns, constraints and indexes. Full scope only permits table removal in the isolated, empty-table case described in the coverage matrix.
+4. Review source diagnostics, property changes, risks and dependencies. Click a diagnostic to return to its location. A rename mapping such as `dbo.T.Old -> dbo.T.New` records manual review intent. Separate mappings with commas for review. Executable renaming requires exactly one unchanged definition, a separate authorization and confirmation that external references have been checked.
 5. For [eligible definitions](docs/coverage.md), confirm export completeness, the destination database and an isolated maintenance window. Review preflight, migration, verification and JSON separately. Confirmations reset on edits. Review flags cannot enable untested operations.
+
+### Review the new examples
+
+- **Add CHECK constraint** shows a predicate that existing rows must satisfy. Compare the Plan tab with the standalone Preflight SQL.
+- **Create aligned CCI** preserves the existing integer partition scheme. Review storage and compression first, then explicitly allow columnstore creation. **Partition split** stays manual.
+- **Rename column** uses the mapping `dbo.Customer.Name -> dbo.Customer.FullName`. Check external consumers before enabling both confirmations under High-risk permissions. Editing the mapping clears these confirmations.
+
+For backfill, use an otherwise unchanged heap and add a single column such as `Flag int NOT NULL CONSTRAINT DF_Flag DEFAULT (7)` to the target definition. Only enable the integer backfill control when 7 is appropriate for all existing rows and future inserts. A successful rerun preserves later edits.
 
 ### Local API
 
@@ -34,6 +42,6 @@ All DDL processing happens in a local module worker. No database connection, upl
 
 Use Node 22+ (tested locally with 24.24.0). Run `npm run check`, `npm test`, `npm run build`, then `python -m http.server 8123 --bind 127.0.0.1 --directory dist`. Open http://127.0.0.1:8123/ while offline. ES modules require HTTP serving.
 
-Run `bash scripts/integration.sh 2019` or `bash scripts/integration.sh 2022` only on a disposable Docker test host after accepting the SQL Server Developer license. Each command creates its own isolated synthetic instance without publishing a port. CI also runs TypeScript checks on the core and Playwright in Chrome. See [evidence](PROGRESS.md).
+Run `bash scripts/integration.sh 2019` or `bash scripts/integration.sh 2022` only on a disposable Docker test host after accepting the SQL Server Developer license. Each command creates its own isolated synthetic instance without publishing a port. CI also runs TypeScript checks on the core and Playwright in Chrome. See [verification](docs/verification.md) and [progress](PROGRESS.md).
 
 Publish the tested src tree (the same bytes copied to dist) at the root of gh-pages with .nojekyll. Run the published browser smoke workflow after deployment. The project page is a preview. The organization card links to the preview and coverage. Keep the preview label until the V1 gates pass. For future adapters see [ADR 001](docs/architecture.md). Apache-2.0.

@@ -14,4 +14,6 @@ Register only after defining grammar and version matrix, native types, identifie
 
 ## ADR 002 · migration gates
 
-Destructive operations, rebuilds, partition relocation and renames stay manual until separate reviewed recipes verify mapping, copies, row counts, constraints, space, rollback and locking. Integration-only renderers are isolated from the public engine. Unknown properties block the entire script. The prototype may be published for comparison, with the organization release card unchanged.
+The engine renders only complete, explicitly supported plans. The SQL Server adapter builds a closed set of ordinary heap groups, isolated reviewed operations or aligned columnstore creation. Each group owns exact old and target predicates. Changes that require multiple actions must also verify each intermediate state. All integration fixtures use the public compare entry point. The organization card links to the same build as the project Pages site.
+
+Reviewed exceptions require additional flags, exact metadata and the [safety contract](safety.md). No permission flag bypasses an unknown definition. Table rebuilds, partition relocation and identity changes remain manual pending a dedicated design and engine evidence. The application stays in preview until all release gates are met.
