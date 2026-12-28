@@ -58,3 +58,9 @@ UI 7f67eb7. Run 52239029855 reached the end of the browser assertions including 
 ## P5 / P6 · additive secondary objects
 
 Pages deployment 52239352463 succeeded from 15a8935 via gh-pages e49ab66. Added published browser check. 712fede live job 161544951880 passed initial drift matrix and isolated expansion but failed while creating a negative test table. Changed computed-only fixture to use a stored base column and added per-case logs. Added trial-only named integer defaults, nonclustered indexes, nonclustered PK and UQ. npm test passed 21 tests. Do not expose secondary objects before live jobs pass.
+
+## P6 / P8 · explicit review
+
+Published browser smoke 52239604804 passed against https://doc-weave-kit.github.io/SchemaDiff/ with generated SQL, clipboard, download and 390px checks. Added mapping/collision checks, reset confirmations on edits, review flags and retained unsupported tokens for special definitions. npm test passed 23 tests. Mapping is review-only. No automatic rename, rebuild, partition move or destructive execution.
+
+938fd5b CI 52239604600 passed browser, JS and both SQL Server jobs including secondary shape, uniqueness, independent reference catalog, reruns and wrong-state tests. Enabled only these tightly bounded additions. Switched secondary live cases to the public API for the next run.

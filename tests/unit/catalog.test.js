@@ -33,3 +33,12 @@ test('bounded secondary definition guards and blocked options',()=>{
   for(const add of ['CREATE INDEX IX ON T(a) WHERE a>0','CREATE INDEX IX ON T(a) WITH(FILLFACTOR=50)','ALTER TABLE T ADD DEFAULT (1) FOR b','ALTER TABLE T ADD CONSTRAINT DF DEFAULT (ABS(-1)) FOR b'])
     assert.equal(trial(base,base+add),null)
 })
+test('secondary public gate permits tested additions and rejects filtered definitions',()=>{
+  const base='CREATE TABLE T (a int NOT NULL,b int NULL);'
+  for(const add of ['CREATE INDEX IX ON T(a DESC) INCLUDE(b)','ALTER TABLE T ADD CONSTRAINT DF DEFAULT (1) FOR b','ALTER TABLE T ADD CONSTRAINT PK PRIMARY KEY NONCLUSTERED(a)']){
+    const r=compare(base,base+add,settings)
+    assert.equal(r.blocked,false)
+    assert.match(r.migration,/THROW/)
+  }
+  assert.equal(compare(base,base+'CREATE INDEX IX ON T(a) WHERE a>0',settings).migration,'')
+})

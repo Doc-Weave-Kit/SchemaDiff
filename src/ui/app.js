@@ -10,7 +10,13 @@ let zh=preference('lang')==='zh-CN',worker,result,tab='diff',filter='',output=''
 const tr=(en,cn)=>zh?cn:en
 const form=$('options')
 const fields=form.elements
-const labels={
+const riskFlags={
+  dropTable:['Review table drops','审查删除表'],dropColumn:['Review column drops','审查删除列'],
+  dropIndex:['Review index drops','审查删除索引'],dropConstraint:['Review constraint drops','审查删除约束'],
+  convert:['Review conversions','审查类型转换'],dependencies:['Review dependency rebuilds','审查依赖重建'],
+  rebuild:['Review table rebuilds','审查重建表']
+}
+const labels={...riskFlags,
   completeColumns:['All columns exported','已导出所有列'],completeConstraints:['All constraints exported','已导出所有约束'],
   completeIndexes:['All indexes exported','已导出所有索引'],strictOrder:['Compare column order','比较列顺序'],
   mapDatabases:['Map export databases to one scope','确认不同库名映射到同一范围'],rerun:['Allow reruns','允许重复运行'],
@@ -19,7 +25,7 @@ const labels={
 for(const [name,[en,cn]] of Object.entries(labels)){
   const label=el('label'),box=el('input'),span=el('span',en)
   box.type='checkbox';box.name=name;box.defaultChecked=name==='rerun'
-  span.dataset.zh=cn;label.append(box,span);$('flags').append(label)
+  span.dataset.zh=cn;label.append(box,span);$(name in riskFlags?'riskFlags':'flags').append(label)
 }
 const areas=[]
 for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'],['target','Target schema','目标结构','DEV']]){
@@ -48,7 +54,10 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
     gutter.textContent=Array.from({length:Math.min(100,count-first)},(_,i)=>first+i+1).join('\n')
     gutter.scrollTop=area.scrollTop%23
   }
-  area.oninput=()=>{invalidate();lines()};area.onscroll=lines;lines()
+  area.oninput=()=>{
+    for(const k of ['confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
+    invalidate();lines()
+  };area.onscroll=lines;lines()
   gutter.setAttribute('aria-hidden','true')
   tools.append(load,clear,file);head.append(title,el('span',badge,'badge'),tools)
   editor.append(gutter,area);panel.append(head,editor);$('editors').append(panel);areas.push(area)
@@ -56,7 +65,10 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
 function set(a,text){a.value=text;a.scrollTop=0;a.oninput()}
 function cancel(){worker?.terminate();worker=null;clearTimeout(timer)}
 function invalidate(){cancel();result=null;filter='';tab='diff';render()}
-form.oninput=invalidate
+form.oninput=e=>{
+  if(['database','schema','schemas','version','collation','scope','names'].includes(e.target.name))fields.confirmDatabase.checked=false
+  invalidate()
+}
 $('settings').onclick=()=>{
   $('advanced').hidden=!$('advanced').hidden
   $('settings').setAttribute('aria-expanded',String(!$('advanced').hidden))
@@ -141,7 +153,8 @@ function render(){
       for(const change of d.changes||[])item.append(el('div',change.property+'   '+JSON.stringify(change.old)+' → '+JSON.stringify(change.new)))
       if(s){
         item.append(el('p',[s.feature,s.risk,...s.blockers].join(' · '),s.blockers.length?'warning':''))
-        if(s.possibleRename)item.append(el('p',tr('Possible rename from ','可能的原名称 ')+s.possibleRename.join('.')))
+        if(s.rename)item.append(el('p',s.rename.source.join('.')+' → '+s.rename.destination.join('.')+' · '+tr('Known references','已知引用')+' '+s.rename.refs.length))
+        if(!s.rename&&s.possibleRename)item.append(el('p',tr('Possible rename from ','可能的原名称 ')+s.possibleRename.join('.')))
         if(tab==='plan')item.append(el('p',s.precondition+' → '+s.postcondition+' '+s.depends.join(', ')))
       }
       groups.get(group).append(item)

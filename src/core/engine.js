@@ -41,6 +41,7 @@ export function createEngine(adapters) {
     signal?.throwIfAborted()
     const sql = incomplete ? {} : a.render(steps,pair,config)
     return {dialect:a.id,config,diff,steps,diagnostics,incomplete,blocked,
+      contexts:{current:pair.current.context,target:pair.target.context},
       preflight:sql.preflight || '', verify:sql.verify || '',
       migration:blocked ? '' : sql.migration || ''}
   }

@@ -74,3 +74,5 @@ footer{padding:12px 0 28px;font-size:13px}
   label,button,input,select{font-size:14px}
   #tabs{flex-basis:100%}h2{font-size:15px}
 }
+.rename{flex-wrap:wrap;margin:0 0 18px}.rename input{flex:1;min-width:min(290px,100%)}
+#riskFlags{display:flex;flex-wrap:wrap;gap:16px;padding-bottom:12px}

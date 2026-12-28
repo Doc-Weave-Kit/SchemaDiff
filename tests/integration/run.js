@@ -107,7 +107,8 @@ const details=`SELECT i.name,i.type,i.is_unique,i.is_primary_key,i.is_unique_con
  JOIN sys.columns c ON c.object_id=i.object_id AND c.column_id=k.column_id WHERE i.object_id=OBJECT_ID('dbo.Items') ORDER BY c.name;
  SELECT name,definition FROM sys.default_constraints WHERE parent_object_id=OBJECT_ID('dbo.Items');`
 for(const add of additions){
-  const script=trial(items,items+add,{version}).migration
+  const script=request(items,items+add)
+  assert.ok(script)
   sql(items);sql(items+add,'Reference')
   sql("INSERT Items VALUES(1,1,'a'),(1,1,'b')")
   if(!add.includes('DEFAULT')&&!add.includes('INDEX IX ON dbo.Items (a DESC')){

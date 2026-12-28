@@ -1,3 +1,4 @@
+import {special,preserveSpecial} from './special.js'
 import {lex,statements,fail} from './lexer.js'
 import {Cursor,type,storage,options,expression,nullability} from './grammar.js'
 import {canonical,UNKNOWN} from '../../core/model.js'
@@ -40,7 +41,7 @@ function constraint(c,p,add,inline,trust=true){
     n.kind='CHECK';n.trusted=trust;n.disabled=false
     n.replication=replication(c)
     n.expression=expression(c.group())
-    if(inline)n.column=inline
+    if(inline)refs.push(col(p,inline))
   } else {
     n.kind='FK'; n.trusted=trust;n.disabled=false
     if(!inline || c.kw==='FOREIGN'){c.need('FOREIGN');c.need('KEY')}
@@ -144,7 +145,7 @@ function partition(c,add){
 }
 
 export function parse(text,side,o) {
-  const map=new Map(),diagnostics=[],context={database:null,settings:{}}
+  const map=new Map(),diagnostics=[],context={database:null,settings:{},unsupported:[]}
   const counts=new Map()
   let tokens=[]
   function report(e,part=[]){
@@ -182,9 +183,11 @@ export function parse(text,side,o) {
       v.end()
     }
     try{
-      if(c.kw==='ALTER' && part[1]?.kw==='PARTITION')c.error('Manual partition change required','PARTITION_MOVEMENT')
-      if(c.kw==='CREATE' && ['TRIGGER','FUNCTION','PROCEDURE','PROC','VIEW'].includes(part[1]?.kw))
-        c.error('Review programmable object dependencies','EXTERNAL_DEPENDENCY')
+      const feature=special(part)
+      if(feature){
+        context.unsupported.push(preserveSpecial(part,feature,span))
+        c.error('Manual review required for '+feature,feature)
+      }
       if(c.eat('USE')){
         const db=c.name()
         if(context.database && db!==context.database)c.error('Multiple databases','DATABASE')
@@ -236,7 +239,8 @@ export function parse(text,side,o) {
             map.delete(key(obj.path,o))
           }else if(c.eat('ALTER')){
             c.need('COLUMN')
-            const old=lookup(col(p,c.here?.value))
+            if(!c.here)c.error('Missing ALTER COLUMN name')
+            const old=lookup(col(p,c.here.value))
             if(old.native.identity||old.native.computed||old.native.SPARSE||old.native.mask||old.native.encryption||old.native.generated||old.native.ROWGUIDCOL||old.native.FILESTREAM)c.error('Unsupported property transition')
             map.delete(key(old.path,o))
             column(c,p,add,old.native.index,true)

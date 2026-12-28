@@ -51,3 +51,27 @@ test('foreign key must reference a known candidate key',()=>{
   assert.ok(compare('',q).diagnostics.some(d=>d.code==='REFERENCE_KEY'))
   assert.equal(compare('',q+' CREATE UNIQUE INDEX ix ON P(i)').incomplete,false)
 })
+test('manual rename mappings validate identity and never enable destructive SQL',()=>{
+  const a='CREATE TABLE T(x int NULL, y int NULL)',b='CREATE TABLE T(z int NULL,y int NULL)'
+  const r=compare(a,b,{...settings,renames:'dbo.T.x -> dbo.T.z'})
+  assert.equal(r.steps.filter(s=>s.rename).length,2)
+  assert.equal(r.migration,'')
+  for(const renames of ['dbo.T.x -> dbo.T.y','dbo.T.x -> dbo.T.z,dbo.T.x -> dbo.T.z','dbo.T.y -> dbo.T.x','x'])
+    assert.ok(compare(a,b,{...settings,renames}).diagnostics.some(d=>d.code==='RENAME'))
+})
+test('preserve unsupported special DDL in the diagnostic report',()=>{
+  for(const [expected,statement] of Object.entries({
+    TEMPORAL:'CREATE TABLE X (i int NULL) WITH(SYSTEM_VERSIONING=ON)',
+    MEMORY_OPTIMIZED:'CREATE TABLE X (i int NULL) WITH(MEMORY_OPTIMIZED=ON)',
+    SPECIAL_INDEX:'CREATE SPATIAL INDEX X ON T(p)',
+    GRAPH:'CREATE TABLE X (i int NULL) AS NODE',
+    LEDGER:'CREATE TABLE X (i int NULL) WITH(LEDGER=ON)',
+    PARTITION_MOVEMENT:'ALTER PARTITION FUNCTION f() SPLIT RANGE (2)',
+    EXTERNAL_DEPENDENCY:'CREATE TRIGGER tr ON T FOR INSERT AS PRINT 1'
+  })){
+    const r=compare('',statement,settings)
+    assert.equal(r.contexts.target.unsupported[0].kind,expected)
+    assert.equal(r.migration,'')
+    assert.ok(r.incomplete)
+  }
+})
