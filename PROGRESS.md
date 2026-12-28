@@ -50,3 +50,7 @@ ab77b08, GitHub Actions run 52238486642 passed Checks, SQL Server 2019 CU28 (15.
 ## P8 · browser regression
 
 UI 7f67eb7. Run 52239029855 reached the end of the browser assertions including actual clipboard and SQL download. Console check failed on a missing favicon. Added a local SVG and retained the strict check. Re-run pending.
+
+## P3 / P7 · regression matrix
+
+15a8935 browser job 161544370267 passed clipboard, download, examples, language, theme and 390px responsive checks. npm test passed 20 tests, including 500 malformed fixtures, 2,000-table permutation, category completeness, FK candidate keys and deterministic migration checks. Added a public-API varchar(100) to varchar(200) live exercise and negative cases. Awaiting both SQL jobs for the added exercise.

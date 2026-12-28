@@ -182,6 +182,9 @@ export function parse(text,side,o) {
       v.end()
     }
     try{
+      if(c.kw==='ALTER' && part[1]?.kw==='PARTITION')c.error('Manual partition change required','PARTITION_MOVEMENT')
+      if(c.kw==='CREATE' && ['TRIGGER','FUNCTION','PROCEDURE','PROC','VIEW'].includes(part[1]?.kw))
+        c.error('Review programmable object dependencies','EXTERNAL_DEPENDENCY')
       if(c.eat('USE')){
         const db=c.name()
         if(context.database && db!==context.database)c.error('Multiple databases','DATABASE')
@@ -193,8 +196,8 @@ export function parse(text,side,o) {
         context.settings[setting]=value
         if(value!==(setting==='NUMERIC_ROUNDABORT'?'OFF':'ON'))c.error('Ambiguous SET option '+setting,'SETTING')
       }else if(['SELECT','INSERT','DELETE','UPDATE','MERGE','PRINT'].includes(c.kw)){
-        if(part.some(t=>['INTO','EXEC','EXECUTE','TRUNCATE','DBCC','ENABLE','DISABLE','GRANT','REVOKE','DENY','RENAME','SWITCH','BACKUP','RESTORE'].includes(t.kw)) &&
-          part.some((t,i)=>t.kw!=='INTO'?['EXEC','EXECUTE','TRUNCATE','DBCC','ENABLE','DISABLE','GRANT','REVOKE','DENY','RENAME','SWITCH','BACKUP','RESTORE'].includes(t.kw):i!==1||!['INSERT','MERGE'].includes(c.kw)))
+        const forbidden=['EXEC','EXECUTE','TRUNCATE','DBCC','ENABLE','DISABLE','GRANT','REVOKE','DENY','RENAME','SWITCH','BACKUP','RESTORE','RECONFIGURE','SP_RENAME','SP_ADDEXTENDEDPROPERTY']
+        if(part.some((t,i)=>forbidden.includes(t.kw) || (t.kw==='INTO' && (i!==1||!['INSERT','MERGE'].includes(c.kw)))))
           c.error('Potential structural operation inside DML','AMBIGUOUS_DML')
         diagnostics.push({severity:'info',code:'IGNORED',message:c.kw+' payload ignored',span,remedy:'No data operations are copied.'})
         continue

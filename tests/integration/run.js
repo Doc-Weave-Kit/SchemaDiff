@@ -60,3 +60,35 @@ sql(strict,'Trial',/Unexpected schema/)
 sql('ALTER TABLE A DROP COLUMN v')
 sql(migration,'Trial',/Unexpected schema/)
 console.log('Verified SQL Server',version,'heap recipe and drift matrix')
+
+// Exercise the actual public entry point for the one-column guard.
+import {compare} from '../../src/index.js'
+import {settings} from './probe.js'
+const one='CREATE TABLE dbo.OneColumn (v varchar(100) NULL);'
+const widened=one.replace('100','200')
+const request=(a,b,opts={})=>compare(a,b,{...settings,version,...opts}).migration
+const expand=request(one,widened)
+assert.ok(expand)
+sql(one)
+sql("INSERT OneColumn VALUES ('a  '),(NULL);")
+assert.match(sql(expand),/Applied/)
+assert.match(sql(expand),/Skipped/)
+sql("IF COL_LENGTH('OneColumn','v')<>200 OR NOT EXISTS(SELECT 1 FROM OneColumn WHERE DATALENGTH(v)=3) THROW 52003,'Expansion failed',1;")
+sql('DROP TABLE OneColumn')
+for(const definition of ['v int IDENTITY NOT NULL','v AS CAST(1 AS varchar(100))','v varchar(100) NULL DEFAULT (0)','v varchar(100) NULL, extra int NULL']){
+  sql('CREATE TABLE OneColumn ('+definition+')')
+  sql(expand,'Trial',/Unexpected schema/)
+  sql('DROP TABLE OneColumn')
+}
+sql(expand,'Trial',/Unexpected schema/)
+sql(one)
+const direct=request(one,widened,{rerun:false})
+assert.match(sql(direct),/Applied/)
+sql(direct,'Trial',/Unexpected schema/)
+const tightened=widened.replace(' NULL',' NOT NULL')
+assert.match(sql(request(widened,tightened)),/Applied/)
+assert.match(sql(request(tightened,widened)),/Applied/)
+sql('CREATE VIEW dbo.Dependency AS SELECT v FROM dbo.OneColumn')
+sql(expand,'Trial',/Unexpected schema/)
+sql('DROP VIEW dbo.Dependency')
+console.log('Public API passed isolated expansion, identity, computed, default, nullability and view checks')
