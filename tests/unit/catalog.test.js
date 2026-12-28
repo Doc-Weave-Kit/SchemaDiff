@@ -15,3 +15,14 @@ test('unsafe, destructive and unconfirmed recipes fail closed',()=>{
   assert.equal(trial(target,current),null)
   assert.equal(trial(current,target+'CREATE INDEX ix ON A(id)'),null)
 })
+import {compare} from '../../src/index.js'
+import {settings} from '../integration/probe.js'
+test('public API emits only positively selected live recipe',()=>{
+  const r=compare(current,target,settings)
+  assert.equal(r.blocked,false)
+  assert.equal(r.migration,trial().migration)
+  for(const o of [{selected:[]},{confirmDatabase:false},{version:2025},{names:'ascii-ci'},{collation:'other'}])
+    assert.equal(compare(current,target,{...settings,...o}).migration,'')
+  for(const b of [target+' EXEC x',target+' CREATE INDEX ix ON A(id)',target.replace('200','50')])
+    assert.equal(compare(current,b,settings).migration,'')
+})

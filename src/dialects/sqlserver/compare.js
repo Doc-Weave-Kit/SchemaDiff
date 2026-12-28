@@ -16,6 +16,7 @@ export function normalize(snapshot,o){
   for(const obj of objects) {
     const p=obj.path.slice(0,2),id=key(p,o),n=obj.native
     if(obj.kind==='column'){
+      if(n.index!=null)obj.ordinal=n.index
       if(!o.strictOrder) delete n.index
       columns.add(id)
       if(n.type && ['char','varchar','nchar','nvarchar','text','ntext'].includes(n.type.name))

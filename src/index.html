@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; worker-src 'self'; connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>SchemaDiff · Doc Weave Kit</title>
+<link rel="stylesheet" href="./ui/style.css">
+<script type="module" src="./ui/app.js"></script>
+</head>
+<body>
+<header><nav>
+<a href="https://doc-weave-kit.github.io/" class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#174bd1"/><path d="m9 14 11-6 11 6-11 6zM9 20l11 6 11-6M9 26l11 6 11-6" stroke="white" stroke-width="2.5" fill="none" stroke-linejoin="round"/></svg>Doc Weave Kit</a>
+<span class="grow"></span>
+<a href="https://github.com/Doc-Weave-Kit/SchemaDiff/blob/main/docs/coverage.md" data-zh="覆盖范围">Coverage</a>
+<a href="https://github.com/Doc-Weave-Kit/SchemaDiff">GitHub</a>
+<button id="lang">中文</button><button id="theme" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor"/></svg></button>
+</nav></header>
+<main>
+<section class="title row"><div class="grow"><h1>SchemaDiff <small>Preview</small></h1>
+<p data-zh="在浏览器内比较 SQL Server 表结构。脚本不会上传或自动保存。">Compare SQL Server schemas locally. No uploads or autosave.</p></div>
+<select id="examples" aria-label="Synthetic examples"><option value="" data-zh="加载模拟示例">Synthetic examples</option>
+<option data-zh="扩展字段长度" value="expand">Widen a column</option><option data-zh="语义相同" value="same">Equivalent definitions</option>
+<option data-zh="约束与索引" value="keys">Constraints &amp; indexes</option><option value="partial" data-zh="部分结构">Partial export</option>
+<option value="drift" data-zh="检测意外漂移">Unexpected drift</option><option value="cci" data-zh="分区列存储">Partitioned CCI</option></select>
+<button id="reset" data-zh="全部清空">Clear all</button></section>
+<div id="editors"></div>
+<form id="options" autocomplete="off">
+<div class="row bar">
+<label>SQL Server <select name="version"><option>2022</option><option>2019</option></select></label>
+<label><span data-zh="范围">Scope</span> <select name="scope"><option value="partial" data-zh="部分">Partial</option><option value="full" data-zh="完整">Full</option></select></label>
+<button id="settings" type="button" aria-expanded="false" aria-controls="advanced" data-zh="比较与安全设置">Comparison &amp; safety</button>
+<div class="grow"></div><button type="submit" class="primary" id="run" data-zh="比较结构 →">Compare schemas →</button>
+</div>
+<section id="advanced" hidden>
+<div class="fields">
+<label><span data-zh="部署数据库">Deployment database</span><input name="database" placeholder="Database"></label>
+<label><span data-zh="预期排序规则">Expected collation</span><input name="collation" list="collations" placeholder="Latin1_General_100_BIN2"></label>
+<datalist id="collations"><option>Latin1_General_100_BIN2</option><option>SQL_Latin1_General_CP1_CI_AS</option></datalist>
+<label><span data-zh="默认架构">Default schema</span><input name="schema" value="dbo"></label>
+<label><span data-zh="完整范围内的架构">Full scope schemas</span><input name="schemas" value="dbo"></label>
+<label><span data-zh="标识符匹配">Identifier matching</span><select name="names"><option value="exact" data-zh="精确">Exact</option><option value="ascii-ci" data-zh="忽略 ASCII 大小写">ASCII case-insensitive</option></select></label>
+</div>
+<div id="flags"></div>
+<p data-zh="始终启用事务和验证。删除、重建、分区移动和不兼容转换仅供人工审查。">Transactions and verification are mandatory. Drops, rebuilds, partition moves and incompatible conversions require manual review.</p>
+</section>
+</form>
+<section class="panel" id="results">
+<div class="row headings"><h2 class="grow" data-zh="比较结果">Results</h2><strong id="status" role="status"></strong></div>
+<div id="notices"></div>
+<div id="summary" class="row"></div>
+<div class="row tabs"><div id="tabs" class="row grow"></div><button id="copy" disabled data-zh="复制">Copy</button><button id="download" disabled data-zh="下载">Download</button></div>
+<div id="out"></div>
+</section>
+<footer data-zh="请先备份，在预发布环境验证并安排维护窗口。大表操作可能引发扫描、锁等待和日志增长。">Back up first, test in staging and schedule a maintenance window. Large tables may require scans, locks and substantial log space.</footer>
+</main>
+</body></html>

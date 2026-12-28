@@ -25,3 +25,16 @@ jobs:
         with:
           node-version: 24
       - run: bash scripts/integration.sh ${{ matrix.version }}
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          python -m pip install playwright==1.51.0
+          npm run build
+          python -m http.server 8123 --bind 127.0.0.1 --directory dist &
+          CHROME="$(which google-chrome)" EXPECT_SQL=1 python scripts/browser.py

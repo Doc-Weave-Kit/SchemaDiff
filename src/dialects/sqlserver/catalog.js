@@ -3,7 +3,7 @@ import {complete} from './plan.js'
 export const quote=s=>'['+s.replaceAll(']',']]')+']'
 export const literal=s=>"N'"+s.replaceAll("'","''")+"'"
 const qualified=p=>p.map(quote).join('.')
-const collations=['Latin1_General_100_BIN2','SQL_Latin1_General_CP1_CI_AS']
+const collations=['Latin1_General_100_BIN2']
 const safe=s=>typeof s==='string' && /^[A-Za-z_][A-Za-z_0-9]{0,127}$/.test(s)
 const eq=(field,s)=>field+' COLLATE Latin1_General_100_BIN2 = '+literal(s)
 const sized=t=>['nvarchar','varchar'].includes(t.name)
@@ -17,7 +17,7 @@ function heaps(snapshot,o){
       (x.native.storage && (x.native.storage.space!=='PRIMARY'||x.native.storage.partition.length)))return null
     tables.set(x.path[1],new Map())
   }
-  for(const x of snapshot.objects){
+  for(const x of [...snapshot.objects].sort((a,b)=>(a.ordinal??0)-(b.ordinal??0))){
     if(x.kind==='table')continue
     if(x.kind!=='column'||!safe(x.path[3]))return null
     const n=x.native,t=n.type
@@ -37,7 +37,7 @@ export function recipe(steps,pair,o){
     !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
     !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
   const before=heaps(pair.current,o),after=heaps(pair.target,o)
-  if(!before||!after||!after.size||after.size>16)return null
+  if(!before||!after||!after.size||after.size>16||steps.length>64)return null
   const groups=[]
   for(const [name,columns] of after){
     const old=before.get(name),ops=[]
@@ -56,6 +56,7 @@ export function recipe(steps,pair,o){
         }
       }
     }
+    if(ops.length>8)return null
     groups.push({name,table:qualified(['dbo',name]),old,columns,ops})
   }
   if(steps.some(s=>!['expand','nullability','add-column','add-table'].includes(s.feature)))return null

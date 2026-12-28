@@ -1,0 +1,11 @@
+const basic='CREATE TABLE dbo.Customer (\n    Id int NOT NULL,\n    Name varchar(100) NULL\n);'
+const key='CREATE TABLE dbo.Invoice (\n    Id int PRIMARY KEY,\n    Total decimal(12,2) NOT NULL\n        CONSTRAINT DF_Total DEFAULT (0)\n);\nCREATE INDEX IX_Total ON dbo.Invoice(Total);'
+const cci='CREATE PARTITION FUNCTION Months(int)\nAS RANGE RIGHT FOR VALUES (1, 2);\nCREATE PARTITION SCHEME HistoryPS\nAS PARTITION Months ALL TO ([PRIMARY]);\nCREATE TABLE dbo.History (\n    MonthId int NOT NULL\n) ON HistoryPS(MonthId);\nCREATE CLUSTERED COLUMNSTORE INDEX CCI\nON dbo.History ON HistoryPS(MonthId);'
+export const examples={
+  expand:[basic,basic.replace('100','200')],
+  same:[basic,basic.replace('dbo.Customer','[Customer]').replace('int','INTEGER')],
+  keys:[key,key.replace('(0)','(1)').replace('(Total);','(Total DESC);')],
+  partial:[basic+'\nCREATE TABLE dbo.Legacy (Id int NULL);',basic],
+  drift:[basic.replace('100','50'),basic.replace('100','200')],
+  cci:[cci,cci.replace('1, 2','1, 2, 3')]
+}

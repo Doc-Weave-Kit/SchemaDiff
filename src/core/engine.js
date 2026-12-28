@@ -34,6 +34,7 @@ export function createEngine(adapters) {
       else if (!cap.liveVerified) s.blockers.push('NOT_LIVE_VERIFIED')
     }
     const incomplete = diagnostics.some(d => d.severity === 'error') || diff.some(d => d.status === 'unknown')
+    if(incomplete)for(const s of steps)s.blockers.push('INCOMPLETE_COMPARISON')
     const blocked = incomplete || steps.some(s => s.blockers.length > 0)
     signal?.throwIfAborted()
     const sql = incomplete ? {} : a.render(steps,pair,config)
