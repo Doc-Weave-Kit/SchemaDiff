@@ -22,3 +22,7 @@
 ## 2026-12-28 · P0 contracts
 
 Reviewed history through 9e0e260 and the entire roadmap. ADR 001 defines the public API before implementation. Node 24.24.0 available. Docker and sqlcmd unavailable locally. Next implement the orchestrator and test dialect contract. No database evidence.
+
+## P0 · engine
+
+Contracts and build 5374fed (npm run check and npm run build passed). Implemented typed model, stable comparison, adapter registration, capability gates, cancellation and iterative SCC ordering. npm test passed 2 tests including a 15,000-step chain. Next add SSMS lexer and parser.
