@@ -93,3 +93,7 @@ Resumed from 66194fd with a matching local Git tree. Added exact old, intermedia
 ## P1–P2 · native semantics
 
 After f8f5e06, added contextual nullability, forward alias resolution, typed XML references, sparse column sets, versioned generated columns, ordered multi-column ALTER, ALTER INDEX SET/REBUILD, NEXT USED, range and destination validation, resource dependencies, option defaults, independent index and constraint identity policies and ambiguity diagnostics. npm test passed 33 cases. SQLCLR, schema collections and opaque statements remain manual. Definition-based matching is explicitly comparison-only.
+
+## P6 · aligned columnstore trial
+
+7807df1 covered native semantics. Added opt-in creation and verification templates for CCI, NCCI and aligned integer partition schemes, archive compression and ordered CCI on SQL Server 2022. npm test passed 34 tests. Dry construction of fixtures exercised the generator only. Feature remains blocked in the public adapter until the server matrix succeeds. First relational job 161679108833 passed on 2019.

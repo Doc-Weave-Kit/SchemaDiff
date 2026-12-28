@@ -33,7 +33,7 @@ export const SQLServerDialect={
       }
     }
     const groups=recipe(steps,pair,o)
-    if(groups?.some(g=>g.before.length||g.after.length>1||g.after.some(x=>!x.name||['CK','FK'].includes(x.kind))))
+    if(groups?.some(g=>g.physical||g.before.length||g.after.length>1||g.after.some(x=>!x.name||['CK','FK'].includes(x.kind))))
       for(const s of steps)s.blockers.push('AWAITING_MATRIX')
     if(!groups)for(const s of steps){
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')

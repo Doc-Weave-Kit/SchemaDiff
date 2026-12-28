@@ -1,5 +1,6 @@
 // Closed grammar for ordinary PRIMARY heaps. No expression or input SQL is replayed.
 import {attach,relationPredicates} from './relations.js'
+import {physicalRecipe,physicalState,placement} from './physical.js'
 import {complete} from './plan.js'
 export const quote=s=>'['+s.replaceAll(']',']]')+']'
 export const literal=s=>"N'"+s.replaceAll("'","''")+"'"
@@ -38,6 +39,7 @@ export function recipe(steps,pair,o){
   if(o.matchConstraints||o.matchIndexes||o.renames || o.full || o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
     !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
     !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
+  if(steps.some(s=>s.after?.native.columnstore))return physicalRecipe(steps,pair,o,{safe,quote,heaps})
   const before=heaps(pair.current,o),after=heaps(pair.target,o)
   if(!before||!after||!after.size||after.size>16||steps.length>64)return null
   const groups=[]
@@ -87,18 +89,18 @@ function columnPredicate([k,n],extras){
 }
 function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
   if(!columns)return `NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(g.name)})`
+  const p=g.physical,target=columns===g.columns
   return `EXISTS (SELECT 1 FROM sys.tables t
-    JOIN sys.indexes i ON i.object_id=t.object_id AND i.index_id=0
-    JOIN sys.filegroups f ON f.data_space_id=i.data_space_id
-    WHERE t.schema_id=SCHEMA_ID(N'dbo') AND ${eq('t.name',g.name)} AND f.name=N'PRIMARY'
+    JOIN sys.indexes i ON i.object_id=t.object_id AND i.index_id=${p?.clustered&&target?1:0}
+    WHERE t.schema_id=SCHEMA_ID(N'dbo') AND ${eq('t.name',g.name)} AND ${placement(p||{},eq,literal)}
     AND t.is_ms_shipped=0 AND t.is_memory_optimized=0 AND t.temporal_type=0
     AND t.is_filetable=0 AND t.is_external=0 AND t.is_node=0 AND t.is_edge=0
     AND t.is_replicated=0 AND t.is_merge_published=0 AND t.is_tracked_by_cdc=0
     AND t.lock_escalation=0 AND t.is_remote_data_archive_enabled=0${o.version===2022?' AND t.ledger_type=0':''}
-    AND ${relationPredicates(g,extras,eq,literal)}
+    AND ${p?physicalState(p,target,o,eq):relationPredicates(g,extras,eq,literal)}
     AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE target_object_id=t.object_id)
     AND NOT EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id=t.object_id)
-    AND NOT EXISTS (SELECT 1 FROM sys.partitions WHERE object_id=t.object_id AND data_compression<>0)
+    ${p?'':'AND NOT EXISTS (SELECT 1 FROM sys.partitions WHERE object_id=t.object_id AND data_compression<>0)'}
     AND (SELECT COUNT(*) FROM sys.columns WHERE object_id=t.object_id)=${columns.size}
     AND ${[...columns].map(entry=>columnPredicate(entry,extras)).join('\n    AND ')})`
 }
@@ -138,7 +140,7 @@ function checkData(g){
 }
 function pre(g,o){
   const target=state(g,g.columns,o),old=state(g,g.old,o)
-  const changed=!g.old||g.ops.length||g.addition.length||g.removal.length
+  const changed=g.physical||!g.old||g.ops.length||g.addition.length||g.removal.length
   const conflicts=g.addition.filter(x=>x.kind!=='IX'&&x.name&&!g.removal.some(r=>r.name===x.name))
     .map(x=>`IF (${old}) AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(x.name)}) THROW 51013, 'Constraint name conflict', 1;`)
   return `IF NOT (${old})${o.rerun && changed?' AND NOT ('+target+')':''}
@@ -150,7 +152,7 @@ function post(g,o){
   return `IF NOT (${state(g,g.columns,o)}) THROW 51007, 'Target mismatch in ${g.table}', 1;`
 }
 function write(g,o){
-  if(g.old&&!g.ops.length&&!g.removal.length&&!g.addition.length)return ''
+  if(!g.physical&&g.old&&!g.ops.length&&!g.removal.length&&!g.addition.length)return ''
   const lines=[],intermediate=new Map(g.old),extras=[...g.before]
   function transition(sql,advance){
     lines.push(`IF NOT (${state(g,intermediate,o,extras)}) THROW 51008, 'Concurrent drift in ${g.table}', 1;`)
@@ -158,6 +160,7 @@ function write(g,o){
     advance()
     lines.push(`IF NOT (${state(g,intermediate,o,extras)}) THROW 51009, 'Step mismatch in ${g.table}', 1;`)
   }
+  if(g.physical)lines.push(dynamic(g.physical.ddl))
   if(!g.old){
     lines.push(dynamic('CREATE TABLE '+g.table+' ('+[...g.columns].map(([k,n])=>definition(k,n)).join(', ')+') ON [PRIMARY];'))
   }
