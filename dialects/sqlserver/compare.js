@@ -12,7 +12,7 @@ export function normalize(snapshot,o){
     if(!diagnostics.some(d=>d.code===code && d.span?.offset===obj.span?.offset) && diagnostics.length<250)
       diagnostics.push(diagnostic(code,msg,obj))
   }
-  const clustered=new Set(),pk=new Set(),defaults=new Set(),names=new Set(),columns=new Set()
+  const uniqueKeys=new Map(), clustered=new Set(),pk=new Set(),defaults=new Set(),names=new Set(),columns=new Set()
   for(const obj of objects) {
     const p=obj.path.slice(0,2),id=key(p,o),n=obj.native
     if(obj.kind==='column'){
@@ -27,6 +27,9 @@ export function normalize(snapshot,o){
       const k=key([p[0],n.name],o)
       if(names.has(k))issue('DUPLICATE','Duplicate constraint name in schema',obj)
       names.add(k)
+    }
+    if(n.kind==='PK'||n.kind==='UQ'||(n.unique&&!n.filter&&!n.disabled)){
+      uniqueKeys.set(key([...p,'key',...n.keys.map(([name])=>name)],o),obj.path)
     }
     if(n.clustered){
       if(clustered.has(id)) issue('CLUSTERED','Multiple or ambiguous clustered definitions',obj)
@@ -59,6 +62,13 @@ export function normalize(snapshot,o){
     obj.refs=[...new Map(obj.refs.map(path=>[key(path,o),path])).values()]
   }
   for(const obj of objects){
+    if(obj.native.kind==='FK'){
+      const n=obj.native
+      const path=uniqueKeys.get(key([...n.reference,'key',...n.remote],o))
+      if(path){
+        if(!obj.refs.some(r=>key(r,o)===key(path,o)))obj.refs.push(path)
+      } else issue('REFERENCE_KEY','Missing or ambiguous referenced unique key',obj)
+    }
     if(obj.kind==='table' && !columns.has(key(obj.path,o)))issue('COLUMNS','Missing table columns',obj)
     if(obj.kind==='column' && obj.native.nullable?.state==='unknown')issue('NULLABILITY','Implicit nullability cannot be established',obj)
     if(obj.native.collation?.state==='unknown')issue('COLLATION','Specify the expected database collation',obj)

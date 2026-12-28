@@ -1,3 +1,4 @@
+import {reviewMappings} from './review.js'
 import {parse,key} from './parser.js'
 import {normalize,scope,compare,validate} from './compare.js'
 import {plan} from './plan.js'
@@ -11,11 +12,26 @@ export const SQLServerDialect={
     strictOrder:false,completeColumns:false,completeIndexes:false,completeConstraints:false},
   capabilities:{
     column:readOnly,table:readOnly,constraint:readOnly,index:readOnly,partition:readOnly,
-    expand:heap,nullability:heap,'add-column':heap,'add-table':heap
+    expand:heap,nullability:heap,convert:heap,'add-column':heap,'add-table':heap,'add-index':heap,'add-constraint':heap
   },
-  parse,key,normalize,scope,compare,validate,
+  parse,key,normalize,scope,compare,
+  validate(pair,o){
+    return [...validate(pair,o),...reviewMappings(pair,o).diagnostics]
+  },
   plan(diff,pair,o){
     const steps=plan(diff,pair,o)
+    if(o.renames){
+      const {mappings}=reviewMappings(pair,o)
+      for(const step of steps){
+        const mapping=mappings.find(m=>m.from===step.id||m.to===step.id)
+        if(mapping){
+          step.rename=mapping
+          step.feature='review-rename'
+          step.blockers.push('EXTERNAL_REFERENCE_REVIEW')
+        }
+        step.blockers.push('MANUAL_RENAME')
+      }
+    }
     if(!recipe(steps,pair,o))for(const s of steps){
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')
       if(!o.maintenance)s.blockers.push('MAINTENANCE_REQUIRED')

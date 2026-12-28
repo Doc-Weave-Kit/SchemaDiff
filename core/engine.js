@@ -26,6 +26,8 @@ export function createEngine(adapters) {
       return {id,before,after,...change}
     })
     const steps = order(a.plan(diff,pair,config))
+    const uncertain = new Set(steps.filter(s=>s.blockers.includes('INCOMPLETE_EXPORT')).map(s=>s.id))
+    for(const d of diff)if(uncertain.has(d.id))d.status='unknown'
     const selected = options.selected ? new Set(options.selected) : null
     for (const s of steps) {
       if (selected && !selected.has(s.id)) s.blockers.push('UNSELECTED')
@@ -39,6 +41,7 @@ export function createEngine(adapters) {
     signal?.throwIfAborted()
     const sql = incomplete ? {} : a.render(steps,pair,config)
     return {dialect:a.id,config,diff,steps,diagnostics,incomplete,blocked,
+      contexts:{current:pair.current.context,target:pair.target.context},
       preflight:sql.preflight || '', verify:sql.verify || '',
       migration:blocked ? '' : sql.migration || ''}
   }
