@@ -42,3 +42,10 @@ test('secondary public gate permits tested additions and rejects filtered defini
   }
   assert.equal(compare(base,base+'CREATE INDEX IX ON T(a) WHERE a>0',settings).migration,'')
 })
+test('reviewed narrowing counts bytes, rejects arbitrary conversions',()=>{
+  const base='CREATE TABLE T (a nvarchar(50) NULL);',narrow=base.replace('50','4')
+  assert.equal(trial(base,narrow),null)
+  assert.match(trial(base,narrow,{convert:true}).preflight,/DATALENGTH\(\[a\]\) > 8/)
+  assert.equal(trial(base,narrow.replace('nvarchar','varchar'),{convert:true}),null)
+  assert.match(trial('CREATE TABLE T(a bigint NULL)','CREATE TABLE T(a int NULL)',{convert:true}).preflight,/-2147483648/)
+})

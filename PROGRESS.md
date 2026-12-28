@@ -64,3 +64,7 @@ Pages deployment 52239352463 succeeded from 15a8935 via gh-pages e49ab66. Added 
 Published browser smoke 52239604804 passed against https://doc-weave-kit.github.io/SchemaDiff/ with generated SQL, clipboard, download and 390px checks. Added mapping/collision checks, reset confirmations on edits, review flags and retained unsupported tokens for special definitions. npm test passed 23 tests. Mapping is review-only. No automatic rename, rebuild, partition move or destructive execution.
 
 938fd5b CI 52239604600 passed browser, JS and both SQL Server jobs including secondary shape, uniqueness, independent reference catalog, reruns and wrong-state tests. Enabled only these tightly bounded additions. Switched secondary live cases to the public API for the next run.
+
+## P5 · trial-only length and numeric boundaries
+
+98b30a1 enabled live-checked additive objects. Added opt-in trial checks for same-collation VARCHAR and NVARCHAR byte limits, including trailing spaces, and INT / BIGINT bounds. No general cast or lossy conversion. npm test passed 25 tests. Public conversion gate stays closed pending real database results.

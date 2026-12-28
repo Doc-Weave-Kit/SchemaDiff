@@ -126,3 +126,26 @@ for(const add of additions){
   sql('DROP TABLE Items')
 }
 console.log('Verified secondary index, PK, UQ and default guards')
+
+// Trial-only opt-in. Ordinary comparison keeps reviewed conversions off.
+for(const [from,to,bad,good,reason] of [
+  ['varchar(20)','varchar(3)',"'a   '","'a  '",/Byte length/],
+  ['nvarchar(20)','nvarchar(3)',"N'東京  '","N'東京 '",/Byte length/],
+  ['bigint','int','2147483648','-2147483648',/Integer overflow/],
+  ['bigint','int','-2147483649','2147483647',/Integer overflow/]
+]){
+  const original='CREATE TABLE dbo.Reduced (v '+from+' NULL)'
+  const reduced=original.replace(from,to)
+  const script=trial(original,reduced,{version,convert:true}).migration
+  assert.equal(request(original,reduced),'')
+  sql(original)
+  sql('INSERT Reduced VALUES ('+bad+')')
+  sql(script,'Trial',reason)
+  sql('TRUNCATE TABLE Reduced; INSERT Reduced VALUES ('+good+'),(NULL)')
+  assert.match(sql(script),/Applied/)
+  assert.match(sql(script),/Skipped/)
+  sql("IF NOT EXISTS (SELECT 1 FROM Reduced WHERE v="+good+" AND DATALENGTH(v)=DATALENGTH(CAST("+good+" AS "+to+"))) OR NOT EXISTS(SELECT 1 FROM Reduced WHERE v IS NULL) THROW 52005,'Failed narrowing',1;")
+  if(from==='bigint')assert.match(sql(trial(reduced,original,{version,convert:true}).migration),/Applied/)
+  sql('DROP TABLE Reduced')
+}
+console.log('Verified byte limits including trailing spaces and signed integer bounds')

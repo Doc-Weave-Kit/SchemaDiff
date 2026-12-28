@@ -55,10 +55,12 @@ export function recipe(steps,pair,o){
           if(!n.nullable)return null
           ops.push({kind:'ADD',k,n})
         } else {
-          if(a.type.name!==n.type.name||a.collation!==n.collation)return null
-          if(bytes(a.type)>bytes(n.type))return null
+          const integerChange=['int','bigint'].includes(a.type.name)&&['int','bigint'].includes(n.type.name)&&a.type.name!==n.type.name
+          if((a.type.name!==n.type.name&&!integerChange)||a.collation!==n.collation)return null
+          const narrower=bytes(a.type)>bytes(n.type)
+          if((integerChange||narrower)&&!o.convert)return null
           if(bytes(a.type)!==bytes(n.type)||a.nullable!==n.nullable)
-            ops.push({kind:'ALTER COLUMN',k,n,check:a.nullable&&!n.nullable})
+            ops.push({kind:'ALTER COLUMN',k,n,check:a.nullable&&!n.nullable,narrower,integerChange})
         }
       }
     }
@@ -68,7 +70,7 @@ export function recipe(steps,pair,o){
     if(candidate && (!old||!extra||ops.length))return null
     groups.push({name,extra,table:qualified(['dbo',name]),old,columns,ops})
   }
-  if(steps.some(s=>!['expand','nullability','add-column','add-table','add-index','add-constraint'].includes(s.feature)))return null
+  if(steps.some(s=>!['expand','nullability','convert','add-column','add-table','add-index','add-constraint'].includes(s.feature)))return null
   return groups
 }
 
@@ -127,7 +129,19 @@ function checkData(g){
     const check=g.extra.check?.(g.table)
     return check?dynamic(check):''
   }
-  return g.ops.filter(op=>op.check).map(({k})=>dynamic(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${quote(k)} IS NULL) THROW 51006, 'NULL data in ${g.table}.${quote(k)}', 1;`)).join('\n')
+  const checks=[]
+  for(const op of g.ops){
+    const k=quote(op.k)
+    function reject(condition,code,reason){
+      checks.push(dynamic(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${condition}) THROW ${code}, '${reason} in ${g.table}.${k}', 1;`))
+    }
+    if(op.check)reject(k+' IS NULL',51006,'NULL data')
+    if(op.narrower){
+      if(op.integerChange)reject(k+' < -2147483648 OR '+k+' > 2147483647',51014,'Integer overflow')
+      else reject('DATALENGTH('+k+') > '+bytes(op.n.type),51015,'Byte length exceeds target')
+    }
+  }
+  return checks.join('\n')
 }
 function pre(g,o){
   const target=state(g,g.columns,o),old=state(g,g.old,o)
