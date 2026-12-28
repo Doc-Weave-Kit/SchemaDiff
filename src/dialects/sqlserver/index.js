@@ -34,7 +34,7 @@ export const SQLServerDialect={
       }
     }
     const groups=recipe(steps,pair,o)
-    if(groups?.some(g=>g.physical||g.review))
+    if(groups?.some(g=>g.physical||g.review||[...g.columns.values(),...(g.old?.values()||[])].some(n=>n.identity||n.type.name==='decimal'||n.type.length==='max')))
       for(const s of steps)s.blockers.push('AWAITING_MATRIX')
     if(!groups)for(const s of steps){
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')

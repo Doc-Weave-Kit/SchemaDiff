@@ -101,3 +101,7 @@ After f8f5e06, added contextual nullability, forward alias resolution, typed XML
 ## P4–P5 · reviewed operations
 
 f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relational paths and added gated isolated schema, exact rename, empty table and all-NULL column removal trials. No row-bearing table or populated column removal is allowed. npm test passed 35 cases. Awaiting live rollback, reference and rerun evidence. Columnstore trial 948498d pending.
+
+## P5 · precision and identity
+
+2c565c1 recorded reviewed operation trials. Added typed precision and scale guards, unchanged identity seed/increment/replication checks, MAX support and lossless conversion preflight. Round-trip decimal conversion distinguishes rounding from overflow. Data checks run only for OLD groups. npm test passed 36 tests. Awaiting both database jobs before public use.

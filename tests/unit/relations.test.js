@@ -37,3 +37,13 @@ test('reviewed operations are isolated, reject unapproved changes and guard data
   assert.equal(trial(a,a.replace('v int','newName bigint'),o),null)
   assert.match(trial(a,a.replace('v int','newName int'),o).migration,/sp_rename/)
 })
+test('decimal rounding, MAX, and unchanged identity metadata',()=>{
+  const a='CREATE TABLE T(i bigint IDENTITY(2,3) NOT NULL, v decimal(10,5) NULL)'
+  const b=a.replace('10,5','9,3')
+  assert.equal(trial(a,b),null)
+  const r=trial(a,b,{convert:true})
+  assert.match(r.preflight,/Decimal overflow/)
+  assert.match(r.preflight,/Decimal rounding/)
+  assert.match(r.verify,/sys.identity_columns/)
+  assert.equal(trial(a,b.replace('2,3','2,4'),{convert:true}),null)
+})

@@ -17,6 +17,8 @@ for(const db of ['Trial','Reference'])sql('CREATE DATABASE '+db+' COLLATE Latin1
 import {relations} from './relations.js'
 import {columnstore} from './columnstore.js'
 import {reviewedCases} from "./reviewed.js"
+import {precision} from "./precision.js"
+precision(sql,version)
 reviewedCases(sql,version)
 columnstore(sql,version)
 relations(sql,version)

@@ -10,7 +10,17 @@ const collations=['Latin1_General_100_BIN2']
 const safe=s=>typeof s==='string' && /^[A-Za-z_][A-Za-z_0-9]{0,127}$/.test(s)
 const eq=(field,s)=>field+' COLLATE Latin1_General_100_BIN2 = '+literal(s)
 const sized=t=>['nvarchar','varchar'].includes(t.name)
-const bytes=t=>t.name==='int'?4:t.name==='bigint'?8:t.bytes
+const bytes=t=>t.name==='int'?4:t.name==='bigint'?8:t.name==='decimal'?
+  t.precision<=9?5:t.precision<=19?9:t.precision<=28?13:17:t.bytes
+const capacity=t=>bytes(t)===-1?Infinity:bytes(t)
+const numeric=t=>'decimal('+t.precision+','+t.scale+')'
+function identityPredicate(n){
+  if(!n.identity)return 'c.is_identity=0'
+  const {seed,increment,replication}=n.identity
+  return `c.is_identity=1 AND EXISTS (SELECT 1 FROM sys.identity_columns ic WHERE ic.object_id=c.object_id
+          AND ic.column_id=c.column_id AND TRY_CONVERT(decimal(38,0),ic.seed_value)=${seed}
+          AND TRY_CONVERT(decimal(38,0),ic.increment_value)=${increment} AND ic.is_not_for_replication=${+replication})`
+}
 
 function heaps(snapshot,o){
   const tables=new Map()
@@ -25,13 +35,15 @@ function heaps(snapshot,o){
     if(['index','constraint'].includes(x.kind))continue
     if(x.kind!=='column'||!safe(x.path[3]))return null
     const n=x.native,t=n.type
-    if(!t || !['varchar','nvarchar','int','bigint'].includes(t.name)||typeof n.nullable!=='boolean'||
-      Object.keys(n).some(k=>!['type','nullable','collation'].includes(k)) ||
-      (sized(t) && (n.collation!==o.collation || !(t.bytes>0))))return null
+    if(!t || !['varchar','nvarchar','int','bigint','decimal'].includes(t.name)||typeof n.nullable!=='boolean'||
+      Object.keys(n).some(k=>!['type','nullable','collation','identity'].includes(k)) ||
+      (sized(t) && (n.collation!==o.collation || !(t.bytes>0||t.bytes===-1))))return null
+    if(n.identity&&(!['int','bigint'].includes(t.name)||n.nullable||
+      ![n.identity.seed,n.identity.increment].every(v=>/^-?\d{1,18}$/.test(v))))return null
     tables.get(x.path[1])?.set(x.path[3],n)
   }
   for(const columns of tables.values()){
-    if(!columns.size||columns.size>64||[...columns.values()].reduce((a,n)=>a+bytes(n.type)+2,0)>7900)return null
+    if(!columns.size||columns.size>64||[...columns.values()].filter(n=>n.identity).length>1||[...columns.values()].reduce((a,n)=>a+(bytes(n.type)===-1?24:bytes(n.type))+2,0)>7900)return null
   }
   return tables
 }
@@ -53,19 +65,24 @@ export function recipe(steps,pair,o){
       for(const [k,n] of columns){
         const a=old.get(k)
         if(!a) {
-          if(!n.nullable)return null
+          if(!n.nullable||n.identity)return null
           ops.push({kind:'ADD',k,n})
         } else {
+          if(a.identity||n.identity){
+            if(JSON.stringify(a)!==JSON.stringify(n))return null
+            continue
+          }
+          const decimalChange=n.type.name==='decimal'&&(n.type.scale!==a.type.scale||n.type.precision!==a.type.precision)
           const integerChange=['int','bigint'].includes(a.type.name)&&['int','bigint'].includes(n.type.name)&&a.type.name!==n.type.name
           if((a.type.name!==n.type.name&&!integerChange)||a.collation!==n.collation)return null
-          const narrower=bytes(a.type)>bytes(n.type)
-          if((integerChange||narrower)&&!o.convert)return null
-          if(bytes(a.type)!==bytes(n.type)||a.nullable!==n.nullable)
-            ops.push({kind:'ALTER COLUMN',k,n,check:a.nullable&&!n.nullable,narrower,integerChange})
+          const narrower=capacity(a.type)>capacity(n.type)
+          if((integerChange||narrower||decimalChange||n.type.length==='max'&&a.type.length!=='max')&&!o.convert)return null
+          if(decimalChange||bytes(a.type)!==bytes(n.type)||a.nullable!==n.nullable)
+            ops.push({kind:'ALTER COLUMN',k,n,check:a.nullable&&!n.nullable,narrower,integerChange,decimalChange,original:a.type})
         }
       }
     }
-    if(ops.length>8)return null
+    if(ops.length>8||!old&&[...columns.values()].some(n=>n.identity))return null
     groups.push({name,table:qualified(['dbo',name]),old,columns,ops})
   }
   if(!attach(groups,pair,o,{quote,safe}))return null
@@ -77,7 +94,7 @@ export function recipe(steps,pair,o){
 
 function definition(k,n){
   const t=n.type
-  return quote(k)+' '+t.name+(sized(t)?'('+t.length+') COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
+  return quote(k)+' '+(t.name==='decimal'?numeric(t):t.name)+(sized(t)?'('+t.length+') COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
 }
 function columnPredicate([k,n],extras){
   const t=n.type
@@ -85,7 +102,8 @@ function columnPredicate([k,n],extras){
       WHERE c.object_id=t.object_id AND ${eq('c.name',k)} AND y.name=${literal(t.name)}
       AND y.is_user_defined=0 AND c.system_type_id=c.user_type_id AND c.max_length=${bytes(t)}
       AND c.is_nullable=${+n.nullable} AND ${sized(t)?eq('c.collation_name',n.collation):'c.collation_name IS NULL'}
-      AND c.is_identity=0 AND c.is_computed=0 AND c.is_rowguidcol=0 AND c.is_sparse=0
+      AND ${identityPredicate(n)} AND c.is_computed=0
+      ${t.name==='decimal'?'AND c.precision='+t.precision+' AND c.scale='+t.scale:''} AND c.is_rowguidcol=0 AND c.is_sparse=0
       AND c.is_filestream=0 AND c.is_column_set=0 AND c.is_hidden=0 AND c.is_masked=0
       AND c.generated_always_type=0 AND c.encryption_type IS NULL AND c.default_object_id${extras.some(x=>x.kind==='D'&&x.column===k)?'<>':'='}0
       AND c.rule_object_id=0 AND c.is_replicated=0 AND c.is_merge_published=0${sized(t)?' AND c.is_ansi_padded=1':''})`
@@ -134,7 +152,13 @@ function checkData(g){
       checks.push(dynamic(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${condition}) THROW ${code}, '${reason} in ${g.table}.${k}', 1;`))
     }
     if(op.check)reject(k+' IS NULL',51006,'NULL data')
-    if(op.narrower){
+    if(op.decimalChange){
+      const dest=numeric(op.n.type),src=numeric(op.original)
+      const converted='TRY_CONVERT('+dest+', '+k+')'
+      const back='TRY_CONVERT('+src+', '+converted+')'
+      reject(k+' IS NOT NULL AND '+converted+' IS NULL',51018,'Decimal overflow')
+      reject(k+' IS NOT NULL AND ('+back+' IS NULL OR '+back+' <> '+k+')',51019,'Decimal rounding')
+    }else if(op.narrower){
       if(op.integerChange)reject(k+' < -2147483648 OR '+k+' > 2147483647',51014,'Integer overflow')
       else reject('DATALENGTH('+k+') > '+bytes(op.n.type),51015,'Byte length exceeds target')
     }
@@ -152,10 +176,11 @@ ${data?'IF '+old+' '+data.replace(' WITH (TABLOCKX,HOLDLOCK)',''):''}`
   const changed=g.physical||!g.old||g.ops.length||g.addition.length||g.removal.length
   const conflicts=g.addition.filter(x=>x.kind!=='IX'&&x.name&&!g.removal.some(r=>r.name===x.name))
     .map(x=>`IF (${old}) AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(x.name)}) THROW 51013, 'Constraint name conflict', 1;`)
+  const checks=checkData(g)
   return `IF NOT (${old})${o.rerun && changed?' AND NOT ('+target+')':''}
   THROW 51005, 'Unexpected schema or dependency in ${g.table}', 1;
 ${conflicts.join('\n')}
-${checkData(g)}`
+${checks?'IF '+old+' BEGIN\n'+checks+'\nEND;':''}`
 }
 function post(g,o){
   if(g.review)return `IF NOT (${reviewState(g,true,o,{state,literal,eq})}) THROW 51007, 'Target mismatch', 1;`
