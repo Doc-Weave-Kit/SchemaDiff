@@ -48,7 +48,12 @@ function heaps(snapshot,o){
   return tables
 }
 
+const switches=['full','rerun','strictOrder','completeColumns','completeConstraints','completeIndexes',
+  'confirmDatabase','maintenance','mapDatabases','columnstore','convert','dropTable','dropColumn','dropIndex',
+  'dropConstraint','referencesReviewed','allowRename','dependencies','matchConstraints','matchIndexes','rebuild']
 export function recipe(steps,pair,o){
+  if(switches.some(k=>o[k]!==undefined&&typeof o[k]!=='boolean'))return null
+  if(pair.current.diagnostics.some(d=>d.severity==='error')||pair.target.diagnostics.some(d=>d.severity==='error'))return null
   if(o.matchConstraints||o.matchIndexes|| o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
     !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
     !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
@@ -89,6 +94,9 @@ export function recipe(steps,pair,o){
   const allowed=['expand','nullability','convert','add-column','add-table','add-index','add-constraint',
     'change-index','change-constraint','drop-index','drop-constraint']
   if(steps.some(s=>!allowed.includes(s.feature)))return null
+  const cost=groups.reduce((sum,g)=>sum+(g.columns.size+g.before.length*4+g.after.length*4)*
+    (6+2*(g.ops.length+g.removal.length+g.addition.length)),0)
+  if(cost>6000)return null
   return groups
 }
 
@@ -119,6 +127,10 @@ function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
     AND t.is_replicated=0 AND t.is_merge_published=0 AND t.is_tracked_by_cdc=0
     AND t.lock_escalation=0 AND t.is_remote_data_archive_enabled=0${o.version===2022?' AND t.ledger_type=0':''}
     AND ${p?physicalState(p,target,o,eq):relationPredicates(g,extras,eq,literal)}
+    AND NOT EXISTS (SELECT 1 FROM sys.computed_columns WHERE object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.fulltext_indexes WHERE object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies un WHERE un.referenced_id IS NULL
+      AND un.referenced_entity_name=t.name AND (un.referenced_schema_name IS NULL OR un.referenced_schema_name=N'dbo'))
     AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE target_object_id=t.object_id)
     AND NOT EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id=t.object_id)
     ${p?'':'AND NOT EXISTS (SELECT 1 FROM sys.partitions WHERE object_id=t.object_id AND data_compression<>0)'}
@@ -127,6 +139,8 @@ function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
 }
 function header(o){
   return `-- SchemaDiff | isolated maintenance window required. Use a fresh connection.
+-- Expected database ${o.database} | SQL Server ${o.version} | ${o.collation}
+-- ${o.rerun?'Skip exact target groups':'Require old state for every changed group'}. Review backups, external dependencies and transaction log capacity.
 IF @@TRANCOUNT <> 0 OR (@@OPTIONS & 2) <> 0 THROW 51000, 'Ambient or implicit transaction', 1;
 IF DB_NAME() COLLATE Latin1_General_100_BIN2 <> ${literal(o.database)} OR DB_ID()<=4
   THROW 51001, 'Unexpected database', 1;

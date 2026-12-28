@@ -61,7 +61,12 @@ export function reviewState(g,target,o,{state,literal,eq}){
     const dest={...current,name:g.review.dest}
     return '('+state(target?dest:current,target?g.columns:g.old,o)+' AND '+state(target?current:dest,null,o)+')'
   }
-  return state(current,target?g.columns:g.old,o)
+  const match=state(current,target?g.columns:g.old,o)
+  if(g.review.kind==='drop-table'){
+    const rest="NOT EXISTS(SELECT 1 FROM sys.tables WHERE schema_id=SCHEMA_ID(N'dbo') AND is_ms_shipped=0 AND name<>"+literal(g.name)+")"
+    return '('+match+' AND '+rest+')'
+  }
+  return match
 }
 export function reviewData(g,q,dynamic){
   if(!g.review.kind.startsWith('drop-'))return ''

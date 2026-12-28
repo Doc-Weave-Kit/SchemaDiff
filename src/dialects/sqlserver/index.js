@@ -13,6 +13,7 @@ export const SQLServerDialect={
     strictOrder:false,completeColumns:false,completeIndexes:false,completeConstraints:false},
   capabilities:{
     column:readOnly,table:readOnly,constraint:readOnly,index:readOnly,partition:readOnly,
+    'add-schema':heap,'drop-column':heap,'drop-table':heap,'review-rename':heap,
     'drop-index':heap,'drop-constraint':heap,'change-index':heap,'change-constraint':heap,
     expand:heap,nullability:heap,convert:heap,'add-column':heap,'add-table':heap,'add-index':heap,'add-constraint':heap
   },
@@ -39,15 +40,32 @@ export const SQLServerDialect={
       if(s.possibleRename)s.review={code:'POSSIBLE_RENAME',severity:'warning',path:s.possibleRename,remedy:'Supply a one-to-one mapping only after checking external references.'}
     }
     const groups=recipe(steps,pair,o)
-    if(groups?.some(g=>g.review||[...g.before,...g.after].some(x=>x.filter||Object.keys(x.opts||{}).length)||[...g.columns.values(),...(g.old?.values()||[])].some(n=>n.identity||n.type.name==='decimal'||n.type.length==='max')))
+    if(groups?.some(g=>[...g.before,...g.after].some(x=>x.filter||Object.keys(x.opts||{}).length)))
       for(const s of steps)s.blockers.push('AWAITING_MATRIX')
     if(groups){
+      const review=groups[0].review
+      if(review?.kind.startsWith('rename-')){
+        const mapped=steps.find(s=>s.rename)
+        if(!mapped)return steps
+        const mapping=mapped.rename
+        const before=pair.current.objects.find(x=>key(x.path,o)===mapping.from)
+        const after=pair.target.objects.find(x=>key(x.path,o)===mapping.to)
+        return [{...mapped,before,after,feature:'review-rename',risk:'locking',
+          impact:['Verify all external references before renaming.','重命名前核实所有外部引用。'],
+          depends:[],blockers:[],precondition:'OLD',postcondition:'TARGET',groupActions:[review.kind]}]
+      }
+      if(review?.kind==='drop-table'){
+        const drop=steps.find(s=>s.feature==='drop-table')
+        if(drop)return [{...drop,depends:[],blockers:drop.blockers.filter(x=>x!=='DEPENDENCIES'),groupActions:['DROP EMPTY TABLE']}]
+      }
       for(const s of steps){
         const g=groups.find(x=>x.name===(s.after||s.before).path[1])
         if(g)s.groupActions=[...g.removal.map(x=>'REMOVE '+x.name),...g.ops.map(x=>x.kind+' '+x.k),...g.addition.map(x=>'ADD '+(x.name||x.kind))]
       }
     }
     if(!groups)for(const s of steps){
+      if(s.after?.native.columnstore&&!o.columnstore)s.blockers.push('COLUMNSTORE_DISABLED')
+      if((o.renames||o.dropTable||o.dropColumn)&&!o.referencesReviewed)s.blockers.push('EXTERNAL_REFERENCE_REVIEW')
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')
       if(!o.maintenance)s.blockers.push('MAINTENANCE_REQUIRED')
       if(!o.completeColumns||!o.completeConstraints||!o.completeIndexes)s.blockers.push('EXPORT_CONFIRMATION')

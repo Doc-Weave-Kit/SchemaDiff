@@ -14,7 +14,7 @@ export function filtered(sql,version){
     WHERE i.object_id=OBJECT_ID('dbo.Filtered') AND i.name='IX_Status' ORDER BY c.index_column_id;`
   sql(src+' INSERT Filtered VALUES(1,10),(2,NULL);')
   sql(dest,'Reference')
-  console.log('Filtered source metadata',sql(metadata))
+  console.log('Filtered source metadata',sql(metadata),sql("SELECT referencing_class,referencing_id,OBJECT_ID('dbo.Filtered'),referencing_minor_id,referenced_id,referenced_minor_id FROM sys.sql_expression_dependencies WHERE referenced_id=OBJECT_ID('dbo.Filtered')"))
   const wrong=trial(src.replace('IS NOT NULL','IS NULL'),dest.replace('IS NOT NULL','IS NULL'),o)
   sql(wrong.migration,'Trial',/Unexpected schema/)
   sql(r.migration.replace("PRINT N'Applied [dbo].[Filtered]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)

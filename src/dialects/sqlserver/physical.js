@@ -56,7 +56,7 @@ export function physicalRecipe(steps,pair,o,{safe,quote:q,heaps}){
 }
 
 export function placement(p,eq,literal){
-  if(!p.part)return "EXISTS (SELECT 1 FROM sys.filegroups f WHERE f.data_space_id=i.data_space_id AND f.name=N'PRIMARY')"
+  if(!p.part)return "EXISTS (SELECT 1 FROM sys.data_spaces ds JOIN sys.filegroups f ON f.data_space_id=ds.data_space_id WHERE ds.data_space_id=i.data_space_id AND f.name=N'PRIMARY')"
   const bounds=p.boundaries.map((value,j)=>`EXISTS (SELECT 1 FROM sys.partition_range_values rv
     WHERE rv.function_id=pf.function_id AND rv.boundary_id=${j+1} AND rv.parameter_id=1
     AND SQL_VARIANT_PROPERTY(rv.value,'BaseType')=N'int' AND TRY_CONVERT(int,rv.value)=${value})`)

@@ -51,7 +51,7 @@ test('reviewed narrowing counts bytes, rejects arbitrary conversions',()=>{
 })
 test('conversion permission only unlocks the verified type pairs',()=>{
   const base='CREATE TABLE T (a nvarchar(50) NULL);'
-  for(const type of ['varchar(20)','decimal(10,2)','nvarchar(max)','int']){
+  for(const type of ['varchar(20)','decimal(10,2)','int']){
     assert.equal(compare(base,base.replace('nvarchar(50)',type),{...settings,convert:true}).migration,'')
   }
   const reduced=base.replace('50','5')

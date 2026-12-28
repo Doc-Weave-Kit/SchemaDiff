@@ -139,9 +139,10 @@ export function relationPredicates(g,extras,eq,literal){
   const incoming=g.incoming.map(x=>'('+eq('fi.name',x.name)+' AND fi.parent_object_id=OBJECT_ID('+literal(x.source)+",N'U'))")
   checks.push('NOT EXISTS (SELECT 1 FROM sys.foreign_keys fi WHERE fi.referenced_object_id=t.object_id'+
     (incoming.length?' AND NOT ('+incoming.join(' OR ')+')':'')+')')
-  // Exempt only modeled checks on this same table, never external dependencies.
+  // Exempt only modeled checks and filters on this same table, never external dependencies.
   const own=extras.filter(x=>x.kind==='CK').map(x=>literal(x.name))
   checks.push('NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies dep WHERE dep.referenced_id=t.object_id'+
+    (indexes.some(x=>x.filter)?' AND NOT (dep.referencing_class=7 AND dep.referencing_id=t.object_id)':'')+
     (own.length?' AND NOT EXISTS (SELECT 1 FROM sys.check_constraints cc WHERE cc.object_id=dep.referencing_id AND cc.parent_object_id=t.object_id AND cc.name IN ('+own.join(',')+'))':'')+')')
   return checks.join('\n    AND ')
 }

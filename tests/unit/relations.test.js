@@ -56,3 +56,16 @@ test('filtered index options are typed, never replay expressions',()=>{
   assert.match(r.verify,/j.filter_definition/)
   assert.equal(trial(a,changed.replace('IS NOT NULL','IS NOT NULL OR id=1')),null)
 })
+import {settings} from '../integration/probe.js'
+import {compare} from '../../src/index.js'
+test('public reviewed changes require boolean confirmation and preserve rename identity',()=>{
+  const b=a.replace('v int','newName int')
+  const options={...settings,referencesReviewed:true,renames:'dbo.T.v -> dbo.T.newName',allowRename:true}
+  const r=compare(a,b,options)
+  assert.equal(r.steps.length,1)
+  assert.equal(r.steps[0].before.path[3],'v')
+  assert.match(r.migration,/sp_rename/)
+  for(const key of ['allowRename','confirmDatabase','referencesReviewed','completeColumns'])
+    for(const v of [false,'false',1])assert.equal(compare(a,b,{...options,[key]:v}).migration,'')
+  assert.match(compare(a,'',{...settings,referencesReviewed:true,dropTable:true,dropColumn:true,full:true,schemas:['dbo']}).migration,/DROP TABLE/)
+})
