@@ -157,3 +157,9 @@ Added a separate three-node transitive closure oracle (512 graphs), explicit com
 Remaining gates are independent review and a production-ready release. Before lifting Preview, obtain an independent review of parser ambiguity, security, dependency handling and transaction behavior. Resolve any findings, repeat the full matrix on the release tree and publish the verified release with its scope. No user databases or private exports were used.
 
 [Project Pages deployment](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285789319) and [organization deployment](https://github.com/Doc-Weave-Kit/doc-weave-kit.github.io/actions/runs/52285811372) both completed successfully. See [published browser smoke](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/workflows/pages-check.yml) for the live bilingual card, asset and browser checks on this documentation commit.
+
+## 2026-12-28 · preview acceptance
+
+Verified [e815c31](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/e815c31f86b36f0ed249bfb58737bd7b9619f3e1) against the final workflow results. All [14 main jobs](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994531) passed, including six suites each on SQL Server 2019 and 2022. [WebKit and ScriptDom](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994451) passed. The [live browser check](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994374) verified the bilingual organization entry, preference transfer, SQL copy and download, and byte equality for all 25 published files.
+
+Preview acceptance is complete within the documented scope. The 74/76 count preserves the original checklist. The remaining work is independent review followed by V1 release. This status update changes documentation only.

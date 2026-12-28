@@ -1,7 +1,12 @@
 # SchemaDiff — implementation roadmap / TODO
 
-Status: published preview, 2026-12-28. Checked migration items apply only within docs/coverage.md. Unchecked items may have partial implementations. See PROGRESS.md for evidence.
-Repository: Doc-Weave-Kit/SchemaDiff (Apache-2.0). Develop the engine and browser UI independently here. SchemaDiff is the sixth core project of Doc Weave Kit, not a Developer Tool. Keep its core project card marked Coming Soon until the verified application is ready; publish the finished static application from the core project entry.
+## Status · 2026-12-28
+
+**Preview complete · 74 of 76 roadmap items closed.** [SchemaDiff 0.1.0-preview.3](https://doc-weave-kit.github.io/SchemaDiff/) is live as the sixth core project on the [Doc Weave Kit website](https://doc-weave-kit.github.io/#projects). The two open items are independent review and the V1 release.
+
+The [14 main checks](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994531), [both compatibility jobs](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994451) and [published browser check](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994374) passed on [e815c31](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/e815c31f86b36f0ed249bfb58737bd7b9619f3e1). Checked migration items apply only within the [coverage matrix](docs/coverage.md). See [PROGRESS.md](PROGRESS.md) for the verification history.
+
+Maintain the engine and browser UI in the independent Doc-Weave-Kit/SchemaDiff repository under Apache-2.0. Keep the organization entry under core Projects and link it to the project Pages build.
 
 ## 1. Product contract and database scope
 
@@ -114,7 +119,9 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
 - [x] For each supported migration fixture: create CURRENT database; seed representative rows and edge values; independently create TARGET reference schema; generate migration from both exported DDLs; execute on CURRENT; query live catalog independently; compare to TARGET; verify rows/values/key relationships and expected preserved properties; rerun exact same migration; prove convergence and no repeated DDL on already-correct groups; test non-rerunnable mode; introduce unexpected drift and assert failure before any writes; force mid-plan error and assert rollback or documented recovery. Never test only against the same generator's own normalization logic.
 - [x] Cases: mixed tables in arbitrary order, inline/ALTER constraints, anonymous names, composite keys, cyclic FKs, external dependencies, wrong target DB, permission/metadata visibility, case-sensitive collation, nvarchar byte counts, implicit nullability, MAX and numeric precision, trailing spaces/Unicode, failed conversion, duplicate/NULL/orphan data, filtered indexes, CCI/NCCI and partitioned tables. Test identity preservation, destructive-change opt-in, missing metadata and partial exports. Test concurrent drift/lock timeout and transaction semantics where feasible.
 - [x] Performance: large multi-table SSMS scripts; bounded memory/time; responsiveness on desktop and iPhone; worker cancellation on edits; no data sent outside browser. Browser tests (Playwright Chromium/WebKit where available) for dark/light, EN/ZH, paste, errors, scope options, copy/download, keyboard navigation and responsive layout.
-- [ ] CI must fail on regressions; document exact versions/test commands/results. A feature is live-verified only when real SQL Server tests pass; if no server is accessible, mark integration unverified and block production-ready release claims. No fake success for skipped tests. Review parser, security, dependency graph, transaction/guard logic independently before release.
+CI must fail on regressions. Record exact versions, commands and results in [verification](docs/verification.md). Count a migration feature as live-verified only after it passes real SQL Server tests. Skipped or unavailable tests cannot support a production release.
+
+- [ ] **Independent review.** Review parser ambiguity, SQL generation and security, dependency ordering, transaction ownership, rollback and drift guards. Record findings against the reviewed commit and resolve any release blockers.
 
 ## 11. Browser UI and publishing (P8)
 
@@ -130,7 +137,7 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
 - [x] Review all pending TODOs, coverage matrix, known unsupported features and safety contract; verify every generated code path uses guard/transaction rules. Audit parser ambiguity, SQL injection, metadata visibility, case/collation, scope, unknown states, data loss, dependency preservation and performance.
 - [x] Provide README EN/ZH: product scope, architecture, supported SQL Server versions and feature matrix, usage, examples, safe deployment instructions, limitations, offline/privacy behavior, test commands, build/deploy, extension guide for future adapters. Explicitly say only SQL Server is supported in V1.
 - [x] Document extension ADR and adapter onboarding checklist: grammar/model mapping, identifier/type semantics, dependency/risk logic, DDL/catalog guards, transaction strategy, capability table, independent live database tests. Future dialects can be added after V1 without changing current semantics.
-- [ ] Release only after all mandatory tests and safety gates for advertised capabilities pass; publish versioned build/commit and known limitations. Keep unsupported syntax diagnostics honest.
+- [ ] **V1 release.** After independent review and all mandatory checks pass on the release candidate, publish the version, commit and known limitations. Keep unsupported syntax diagnostics accurate and update the project page and organization card together.
 
 ## Workflow for Work / coding agents
 
