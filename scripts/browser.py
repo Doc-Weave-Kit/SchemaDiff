@@ -30,7 +30,11 @@ with sync_playwright() as p:
         with page.expect_download() as download:
             page.click('#download')
         assert download.value.suggested_filename.endswith('.sql')
-    page.fill('#target','EXEC bad')
+    page.focus('#target')
+    page.keyboard.press('Control+a')
+    page.evaluate("navigator.clipboard.writeText('EXEC bad')")
+    page.keyboard.press('Control+v')
+    page.wait_for_function("document.getElementById('target').value==='EXEC bad'")
     assert page.is_disabled('#download')
     page.click('#run')
     page.wait_for_selector('#notices button')
@@ -40,10 +44,20 @@ with sync_playwright() as p:
     page.screenshot(path='/tmp/sdm.png',full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth')<=390
     assert set(page.evaluate('Object.keys(localStorage)'))=={'dwk-lang','dwk-theme'}
-    for name in ['same','partial','keys','drift','cci','index']:
+    for name in ['same','partial','keys','drift','cci','index','check','aligned','rename']:
         page.select_option('#examples',name)
         page.wait_for_selector('#summary button')
         print(name,page.inner_text('#status'))
+    page.select_option('[name=scope]','full')
+    assert page.is_disabled('#download')
+    page.select_option('[name=scope]','partial')
+    page.locator('#advanced details summary').click()
+    page.fill('[name=renames]','dbo.Customer.Name -> dbo.Customer.FullName')
+    page.check('[name=allowRename]')
+    page.check('[name=referencesReviewed]')
+    page.fill('[name=renames]','dbo.Customer.Name -> dbo.Customer.Other')
+    assert not page.is_checked('[name=allowRename]')
+    assert not page.is_checked('[name=referencesReviewed]')
     print(errors)
     assert not errors
     b.close()

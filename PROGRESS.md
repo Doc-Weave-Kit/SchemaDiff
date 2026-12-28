@@ -121,3 +121,7 @@ f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relati
 ## P5 · catalog drift
 
 2c5fe89 passed both engines in 52281831250 including identity and decimal fixtures. fe687d0 failed on the filtered source guard in 52282195115. Isolate index references to the same table when a filter is modeled and keep checking every index definition and external dependency. Added catalog diagnostics, strict boolean options, unresolved references, computed/full-text exclusions and tighter reviewed drop guards. Local suite passed 39 tests.
+
+## P6 / P7 · public API and browser controls
+
+7d134a6 submitted typed filtered-index guards to both engines. All SQL fixtures now call compare() through the same public entry point as the browser. Added default replacement/restoration, strict mode, reference and rollback checks, explicit UI review controls, paste checks and new examples. Fixed overly broad table rename hints. Local npm test passed 39 tests. Preview.3 publication waits for the public matrix.

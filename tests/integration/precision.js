@@ -16,8 +16,11 @@ export function precision(sql,version){
     sql(b,'Reference')
     sql(r.migration,'Trial',reason)
     sql('UPDATE Amounts SET v='+good+'; INSERT Amounts(v) VALUES(NULL);')
+    sql(r.migration.replace("PRINT N'Applied [dbo].[Amounts]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
+    sql(r.preflight)
     assert.match(sql(r.migration),/Applied/)
     assert.match(sql(r.migration),/Skipped/)
+    sql(trial(a,b,{...o,rerun:false}).migration,'Trial',/Unexpected schema/)
     const metadata="SELECT c.name,TYPE_NAME(c.system_type_id),c.max_length,c.precision,c.scale,c.is_nullable,c.is_identity FROM sys.columns c WHERE c.object_id=OBJECT_ID('Amounts') ORDER BY c.column_id"
     assert.equal(sql(metadata),sql(metadata,'Reference'))
     sql("IF NOT EXISTS(SELECT 1 FROM Amounts WHERE id=40 AND v="+good+") OR NOT EXISTS(SELECT 1 FROM Amounts WHERE id=42 AND v IS NULL) THROW 52120,'Identity/data loss',1;")

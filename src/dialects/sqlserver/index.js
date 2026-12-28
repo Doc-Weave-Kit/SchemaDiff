@@ -40,8 +40,6 @@ export const SQLServerDialect={
       if(s.possibleRename)s.review={code:'POSSIBLE_RENAME',severity:'warning',path:s.possibleRename,remedy:'Supply a one-to-one mapping only after checking external references.'}
     }
     const groups=recipe(steps,pair,o)
-    if(groups?.some(g=>[...g.before,...g.after].some(x=>x.filter||Object.keys(x.opts||{}).length)))
-      for(const s of steps)s.blockers.push('AWAITING_MATRIX')
     if(groups){
       const review=groups[0].review
       if(review?.kind.startsWith('rename-')){

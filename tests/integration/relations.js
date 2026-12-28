@@ -71,3 +71,30 @@ export function cyclic(sql,version){
   for(const db of ['Trial','Reference'])sql('ALTER TABLE NorthSide DROP CONSTRAINT FK_NorthSide; ALTER TABLE SouthSide DROP CONSTRAINT FK_SouthSide; DROP TABLE NorthSide,SouthSide;',db)
   console.log('Verified cyclic foreign keys')
 }
+
+export function defaults(sql,version){
+  const table='CREATE TABLE Rates (id int NOT NULL, rate int NULL);'
+  const a=table+' ALTER TABLE Rates ADD CONSTRAINT DF_Rate DEFAULT ((7)) FOR rate;'
+  const metadata=`SELECT c.name,TYPE_NAME(c.user_type_id),c.is_nullable,d.name,d.definition
+    FROM sys.columns c LEFT JOIN sys.default_constraints d ON d.object_id=c.default_object_id
+    WHERE c.object_id=OBJECT_ID('Rates') ORDER BY c.column_id`
+  for(const [b,options] of [[a.replace('7','8'),{dependencies:true}],[table,{dropConstraint:true}],
+    [a.replace('rate int','rate bigint'),{dependencies:true,convert:true}]]){
+    const o={version,...options}
+    const r=trial(a,b,o)
+    assert.ok(r)
+    assert.equal(trial(a,b,{version}),null)
+    sql(a+' INSERT Rates(id) VALUES(42);')
+    sql(b,'Reference')
+    sql(trial(a.replace('7','6'),b,o).migration,'Trial',/Unexpected schema/)
+    sql(r.migration.replace("PRINT N'Applied [dbo].[Rates]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
+    sql(r.preflight)
+    assert.match(sql(r.migration),/Applied/)
+    assert.match(sql(r.migration),/Skipped/)
+    sql(trial(a,b,{...o,rerun:false}).migration,'Trial',/Unexpected schema/)
+    assert.equal(sql(metadata),sql(metadata,'Reference'))
+    sql("IF NOT EXISTS(SELECT 1 FROM Rates WHERE id=42 AND rate=7) THROW 52201,'Value changed',1;")
+    for(const db of ['Trial','Reference'])sql('DROP TABLE Rates',db)
+  }
+  console.log('Verified default change, explicit drop and dependency restoration')
+}

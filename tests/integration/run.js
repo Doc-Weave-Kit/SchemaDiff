@@ -14,11 +14,12 @@ function sql(text,db='Trial',error){
   return log.trim()
 }
 for(const db of ['Trial','Reference'])sql('CREATE DATABASE '+db+' COLLATE Latin1_General_100_BIN2;','master')
-import {relations,cyclic} from './relations.js'
+import {relations,cyclic,defaults} from './relations.js'
 import {columnstore} from './columnstore.js'
 import {reviewedCases} from "./reviewed.js"
 import {precision} from "./precision.js"
 import {filtered} from "./filtered.js"
+defaults(sql,version)
 filtered(sql,version)
 cyclic(sql,version)
 precision(sql,version)
@@ -128,8 +129,10 @@ for(const add of additions){
     sql(script,'Trial',/Duplicate keys/)
   }
   sql("DELETE FROM Items WHERE c='b'")
+  sql(script.replace("PRINT N'Applied [dbo].[Items]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
   assert.match(sql(script),/Applied/)
   assert.match(sql(script),/Skipped/)
+  sql(request(items,items+add,{rerun:false}),'Trial',/Unexpected schema/)
   assert.equal(sql(details),sql(details,'Reference'))
   sql("IF NOT EXISTS(SELECT 1 FROM Items WHERE a=1 AND b=1 AND c='a') THROW 52004,'Lost row',1;")
   sql('DROP TABLE Items')
@@ -153,12 +156,21 @@ for(const [from,to,bad,good,reason] of [
   assert.ok(script)
   assert.equal(request(original,reduced),'')
   sql(original)
+  sql(reduced,'Reference')
+  sql('ALTER TABLE Reduced ADD unexpected int NULL')
+  sql(script,'Trial',/Unexpected schema/)
+  sql('ALTER TABLE Reduced DROP COLUMN unexpected')
   sql('INSERT Reduced VALUES ('+bad+')')
   sql(script,'Trial',reason)
   sql('TRUNCATE TABLE Reduced; INSERT Reduced VALUES ('+good+'),(NULL)')
+  sql(script.replace("PRINT N'Applied [dbo].[Reduced]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
   assert.match(sql(script),/Applied/)
   assert.match(sql(script),/Skipped/)
   sql("IF NOT EXISTS (SELECT 1 FROM Reduced WHERE v="+good+" AND DATALENGTH(v)=DATALENGTH(CAST("+good+" AS "+to+"))) OR NOT EXISTS(SELECT 1 FROM Reduced WHERE v IS NULL) THROW 52005,'Failed narrowing',1;")
+  sql(request(original,reduced,{convert:true,rerun:false}),'Trial',/Unexpected schema/)
+  const shape="SELECT name,TYPE_NAME(user_type_id),max_length,is_nullable,collation_name FROM sys.columns WHERE object_id=OBJECT_ID('Reduced')"
+  assert.equal(sql(shape),sql(shape,'Reference'))
+  sql('DROP TABLE Reduced','Reference')
   if(from==='bigint')assert.match(sql(request(reduced,original,{convert:true})),/Applied/)
   sql('DROP TABLE Reduced')
 }
