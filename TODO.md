@@ -1,6 +1,6 @@
 # SchemaDiff — implementation roadmap / TODO
 
-Status: design only, 2026-12-28. All implementation tasks below remain pending.
+Status: prototype in progress. See PROGRESS.md for evidence and pending release gates.
 Repository: Doc-Weave-Kit/SchemaDiff (Apache-2.0). Develop the engine and browser UI independently here. SchemaDiff is the sixth core project of Doc Weave Kit, not a Developer Tool. Keep its core project card marked Coming Soon until the verified application is ready; publish the finished static application from the core project entry.
 
 ## 1. Product contract and database scope
@@ -33,13 +33,13 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
 
 ## 3. Extensible architecture (P0 — implement first)
 
-- [ ] Decide stable public APIs and document interface contracts before implementation. Use dependency-free TypeScript compiled to ES modules or plain modern JS with typed/JSDoc contracts; select one in an ADR. Runtime code must run offline in the browser and in Node for testing/CLI. No browser globals in core; no SQL Server-specific imports in generic engine/UI.
+- [x] Decide stable public APIs and document interface contracts before implementation. Use dependency-free TypeScript compiled to ES modules or plain modern JS with typed/JSDoc contracts; select one in an ADR. Runtime code must run offline in the browser and in Node for testing/CLI. No browser globals in core; no SQL Server-specific imports in generic engine/UI.
 - [ ] Introduce DatabaseDialect adapter registry with a single registered SQLServerDialect in V1. Suggested capabilities: id/displayName; supportedVersions/capabilities; lex/parse(input, context); normalize(model, options); identifier semantics and qualified-name resolution; type/definition equivalence; object matching and dependency extraction; classify risk; plan dialect-specific operations; render statements and metadata predicates; pre/post verification; transaction/batch policy. Exact interfaces may be refined via ADR, with tests.
 - [ ] Separate common schema model (catalog/schema/table/column/constraint/index/dependency, source locations, completeness/unknown states) from dialect-specific extension payloads (identity, collation, columnstore, partition scheme, system-versioning, storage etc.). Use discriminated unions or explicit tagged objects. Preserve native dialect details and raw tokens for diagnostics; no lossy flattening to generic SQL types. Object IDs are logical keys; comparisons use adapter-specific identifier semantics.
 - [ ] Define common diff/operation graph/diagnostic/risk interfaces: added/removed/changed; expected old and target state; preconditions/postconditions; dependencies; blocked reasons; capability gates; source spans. SQL Server adapter maps to SQL Server DDL/catalog queries. Generic orchestrator handles stable graph ordering, selection, cancellation, diagnostics, deterministic output, grouping and reports; dialect adapter owns semantics, SQL rendering and transaction behavior.
 - [ ] Define capability statuses per feature/version: recognized, comparable, migratable, live-verified, unsupported. Schema model has explicit Unknown/Incomplete values; never collapse them to false/empty/default. Keep feature-specific logic local to adapter. No global switches such as if(database === 'sqlserver') sprinkled through core. UI may expose SQL Server-specific option panels through adapter descriptors; keep one fixed dialect in V1 without misleading selectable database options.
 - [ ] Add fixture-driven dialect contract tests and a minimal fake adapter used only in unit tests to demonstrate future registration without changing core. Future PostgreSQL/MySQL adapters own parsing, normalization, metadata and rendering, but are NOT implementation tasks for V1. No cross-dialect comparisons.
-- [ ] Suggested layout (adjust via documented ADR):
+- [x] Suggested layout (adjust via documented ADR):
       src/core/{model,diagnostics,comparator,graph,plan,capabilities}
       src/dialects/sqlserver/{lexer,parser,normalize,compare,dependencies,risk,planner,catalog,verify,render,transaction}
       src/dialects/registry
@@ -129,7 +129,7 @@ Default: pure browser-local tool, no external runtime dependencies, no uploads, 
 
 - [ ] Review all pending TODOs, coverage matrix, known unsupported features and safety contract; verify every generated code path uses guard/transaction rules. Audit parser ambiguity, SQL injection, metadata visibility, case/collation, scope, unknown states, data loss, dependency preservation and performance.
 - [ ] Provide README EN/ZH: product scope, architecture, supported SQL Server versions and feature matrix, usage, examples, safe deployment instructions, limitations, offline/privacy behavior, test commands, build/deploy, extension guide for future adapters. Explicitly say only SQL Server is supported in V1.
-- [ ] Document extension ADR and adapter onboarding checklist: grammar/model mapping, identifier/type semantics, dependency/risk logic, DDL/catalog guards, transaction strategy, capability table, independent live database tests. Future dialects can be added after V1 without changing current semantics.
+- [x] Document extension ADR and adapter onboarding checklist: grammar/model mapping, identifier/type semantics, dependency/risk logic, DDL/catalog guards, transaction strategy, capability table, independent live database tests. Future dialects can be added after V1 without changing current semantics.
 - [ ] Release only after all mandatory tests and safety gates for advertised capabilities pass; publish versioned build/commit and known limitations. Keep unsupported syntax diagnostics honest.
 
 ## Workflow for Work / coding agents

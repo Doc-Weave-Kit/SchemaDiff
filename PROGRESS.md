@@ -18,3 +18,7 @@
 3. Record changes, exact test commands/results, limitations and commit references.
 4. Keep unsupported or unverified capabilities explicitly pending. Do not treat skipped tests as passed.
 5. Update this file before stopping. Mark/remove only completed TODO items with evidence.
+
+## 2026-12-28 · P0 contracts
+
+Reviewed history through 9e0e260 and the entire roadmap. ADR 001 defines the public API before implementation. Node 24.24.0 available. Docker and sqlcmd unavailable locally. Next implement the orchestrator and test dialect contract. No database evidence.
