@@ -135,3 +135,7 @@ After 7ec2049, added rejection of explicit object grants and extended properties
 7d134a6 passed both real SQL Server jobs in 52282784219. Confirmed local filtered-index dependencies, options, cyclic FKs, lossless conversions, identity checks, reviewed changes, concurrent drift and lock timeout. 268e3a8 passed 52283421547 including WebKit iPhone 13 emulation with 1,500 tables per editor (813 ms in that run). Checked roadmap lines 27, 30, 88, 94, 95, 104 and 115 within the published coverage limits.
 
 Added a separate opt-in for one new NOT NULL integer column with a named literal default. The script verifies all backfilled rows and never rewrites later values on rerun. Added independent public-output checks across 20 operations, versioned ScriptDom cases for outer and inner batches, and a live rollback/rerun fixture. Local suite passed 42 tests. Wait for real engine evidence before publishing this source.
+
+## P7 · independent references and resource limits
+
+6eeab67 passed ScriptDom and mobile WebKit in 52283812919. The reference job compares 262 versioned inputs, including the generated migration, verification, preflight and nested dynamic batches. Strengthened independent database comparisons for anonymous defaults, CHECK constraints, replacement and removal of indexes and both nullability directions. Added a CI performance gate. Local Node 24.24.0 with a 256 MiB old-space limit processed 2,500 tables on each side plus JSON in 2,124 ms with peak process RSS of 303,844 KiB. This measures a synthetic workload, not a universal memory guarantee.
