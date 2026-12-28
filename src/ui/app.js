@@ -11,6 +11,7 @@ const tr=(en,cn)=>zh?cn:en
 const form=$('options')
 const fields=form.elements
 const riskFlags={
+  backfill:['Fill existing rows with the reviewed integer default','用已复核的整数默认值填充现有行'],
   columnstore:['Allow aligned columnstore creation','允许在原分区布局上创建列存储索引'],
   allowRename:['Allow one explicit rename','允许一次明确映射的重命名'],
   referencesReviewed:['I checked external references','已核查外部引用'],

@@ -14,11 +14,12 @@ function sql(text,db='Trial',error){
   return log.trim()
 }
 for(const db of ['Trial','Reference'])sql('CREATE DATABASE '+db+' COLLATE Latin1_General_100_BIN2;','master')
-import {relations,cyclic,defaults} from './relations.js'
+import {relations,cyclic,defaults,backfill} from './relations.js'
 import {columnstore} from './columnstore.js'
 import {reviewedCases} from "./reviewed.js"
 import {precision} from "./precision.js"
 import {filtered} from "./filtered.js"
+backfill(sql,version)
 defaults(sql,version)
 filtered(sql,version)
 cyclic(sql,version)

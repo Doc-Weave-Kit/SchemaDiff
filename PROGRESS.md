@@ -129,3 +129,9 @@ f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relati
 ## P5 / P7 · preserve unmodeled metadata
 
 After 7ec2049, added rejection of explicit object grants and extended properties, an exclusive table lock for existing ordinary groups before in-transaction data checks and refusal of DML-only targets for table removal. Added destructive-drift, schema rollback and reference checks. Expanded WebKit mobile testing to 1,500 tables per editor using the iPhone 13 profile. Local suite passed 40 tests. Database and mobile checks pending.
+
+## P4 / P7 · guarded default backfill and independent checks
+
+7d134a6 passed both real SQL Server jobs in 52282784219. Confirmed local filtered-index dependencies, options, cyclic FKs, lossless conversions, identity checks, reviewed changes, concurrent drift and lock timeout. 268e3a8 passed 52283421547 including WebKit iPhone 13 emulation with 1,500 tables per editor (813 ms in that run). Checked roadmap lines 27, 30, 88, 94, 95, 104 and 115 within the published coverage limits.
+
+Added a separate opt-in for one new NOT NULL integer column with a named literal default. The script verifies all backfilled rows and never rewrites later values on rerun. Added independent public-output checks across 20 operations, versioned ScriptDom cases for outer and inner batches, and a live rollback/rerun fixture. Local suite passed 42 tests. Wait for real engine evidence before publishing this source.

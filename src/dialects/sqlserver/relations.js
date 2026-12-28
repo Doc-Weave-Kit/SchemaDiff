@@ -67,7 +67,12 @@ export function attach(groups,pair,o,util){
     g.after=groupObjects(pair.target,g,scope,util,g.columns)
     g.incoming=[]
     if(!g.before||!g.after)return false
-    if(g.ops.length && g.after.some(x=>!g.before.some(y=>x.id===y.id)))return false
+    if(g.ops.some(op=>op.kind==='ADD'&&!op.n.nullable)){
+      const [d]=g.after
+      if(!o.backfill||groups.length!==1||g.ops.length!==1||g.before.length||g.after.length!==1||
+        d.kind!=='D'||!d.name||d.column!==g.ops[0].k)return false
+      g.backfill=d
+    }else if(g.ops.length && g.after.some(x=>!g.before.some(y=>x.id===y.id)))return false
     if(!g.old && g.after.length)return false
   }
   for(const g of groups){

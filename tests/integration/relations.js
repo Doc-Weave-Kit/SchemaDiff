@@ -98,3 +98,29 @@ export function defaults(sql,version){
   }
   console.log('Verified default change, explicit drop and dependency restoration')
 }
+
+export function backfill(sql,version){
+  const a='CREATE TABLE Flags(id int NOT NULL);'
+  const b='CREATE TABLE Flags(id int NOT NULL,flag int NOT NULL CONSTRAINT DF_Flag DEFAULT ((7)));'
+  const options={version,backfill:true}
+  const r=trial(a,b,options)
+  assert.ok(r)
+  assert.equal(trial(a,b,{version}),null)
+  sql(a+' INSERT Flags VALUES(1),(2);')
+  sql(b,'Reference')
+  sql('ALTER TABLE Flags ADD flag int NULL')
+  sql(r.migration,'Trial',/Unexpected schema/)
+  sql('ALTER TABLE Flags DROP COLUMN flag')
+  sql(r.migration.replace("PRINT N'Applied [dbo].[Flags]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
+  sql("IF COL_LENGTH('Flags','flag') IS NOT NULL THROW 52101,'Unexpected column',1;")
+  sql(r.preflight)
+  assert.match(sql(r.migration),/Applied/)
+  const catalog="SELECT c.name,c.is_nullable,TYPE_NAME(c.user_type_id),d.name,d.definition FROM sys.columns c LEFT JOIN sys.default_constraints d ON d.object_id=c.default_object_id WHERE c.object_id=OBJECT_ID('Flags') ORDER BY c.name"
+  assert.equal(sql(catalog),sql(catalog,'Reference'))
+  sql("IF (SELECT COUNT(*) FROM Flags WHERE flag=7)<>2 THROW 52102,'Incorrect backfill',1; UPDATE Flags SET flag=9 WHERE id=1; INSERT Flags(id) VALUES(3);")
+  assert.match(sql(r.migration),/Skipped/)
+  sql(trial(a,b,{...options,rerun:false}).migration,'Trial',/Unexpected schema/)
+  sql("IF NOT EXISTS (SELECT 1 FROM Flags WHERE id=1 AND flag=9) OR NOT EXISTS (SELECT 1 FROM Flags WHERE id=3 AND flag=7) THROW 52103,'Repeated backfill',1;")
+  for(const db of ['Trial','Reference'])sql('DROP TABLE Flags',db)
+  console.log('Verified explicit integer backfill and preservation of later edits')
+}

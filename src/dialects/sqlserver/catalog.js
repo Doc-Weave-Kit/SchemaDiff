@@ -49,7 +49,7 @@ function heaps(snapshot,o){
 }
 
 const switches=['full','rerun','strictOrder','completeColumns','completeConstraints','completeIndexes',
-  'confirmDatabase','maintenance','mapDatabases','columnstore','convert','dropTable','dropColumn','dropIndex',
+  'backfill','confirmDatabase','maintenance','mapDatabases','columnstore','convert','dropTable','dropColumn','dropIndex',
   'dropConstraint','referencesReviewed','allowRename','dependencies','matchConstraints','matchIndexes','rebuild']
 export function recipe(steps,pair,o){
   if(switches.some(k=>o[k]!==undefined&&typeof o[k]!=='boolean'))return null
@@ -70,7 +70,7 @@ export function recipe(steps,pair,o){
       for(const [k,n] of columns){
         const a=old.get(k)
         if(!a) {
-          if(!n.nullable||n.identity)return null
+          if(n.identity||(!n.nullable&&!o.backfill))return null
           ops.push({kind:'ADD',k,n})
         } else {
           if(a.identity||n.identity){
@@ -243,10 +243,20 @@ END;`
     transition(x.kind==='IX'?'DROP INDEX '+quote(x.name)+' ON '+g.table+';':
       'ALTER TABLE '+g.table+' DROP CONSTRAINT '+quote(x.name)+';',()=>extras.splice(extras.indexOf(x),1))
   }
-  for(const op of g.ops){
+  if(g.backfill){
+    const [op]=g.ops,d=g.backfill
+    transition('ALTER TABLE '+g.table+' ADD '+definition(op.k,op.n)+' CONSTRAINT '+quote(d.name)+
+      ' DEFAULT ('+d.value+') WITH VALUES;',()=>{
+        intermediate.set(op.k,op.n)
+        extras.push(d)
+      })
+    lines.push(dynamic("IF EXISTS (SELECT 1 FROM "+g.table+" WHERE "+quote(op.k)+"<>"+d.value+
+      ") THROW 51022, 'Unexpected backfill value', 1;"))
+  }
+  for(const op of g.backfill?[]:g.ops){
     transition('ALTER TABLE '+g.table+' '+op.kind+' '+definition(op.k,op.n)+';',()=>intermediate.set(op.k,op.n))
   }
-  for(const x of g.addition)transition(x.ddl(g.table),()=>extras.push(x))
+  for(const x of g.backfill?[]:g.addition)transition(x.ddl(g.table),()=>extras.push(x))
   return `IF ${state(g,g.old,o)}
 BEGIN
 ${lines.join('\n')}

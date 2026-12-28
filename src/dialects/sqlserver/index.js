@@ -58,7 +58,12 @@ export const SQLServerDialect={
       }
       for(const s of steps){
         const g=groups.find(x=>x.name===(s.after||s.before).path[1])
-        if(g)s.groupActions=[...g.removal.map(x=>'REMOVE '+x.name),...g.ops.map(x=>x.kind+' '+x.k),...g.addition.map(x=>'ADD '+(x.name||x.kind))]
+        if(g?.backfill){
+          s.blockers=s.blockers.filter(x=>x!=='BACKFILL_REVIEW')
+          s.groupActions=['ADD '+g.backfill.column+' WITH VALUES '+g.backfill.value]
+          s.impact=['Populate every existing row with the reviewed default. Budget locks, log space and rollback time.',
+            '使用已复核的默认值填充所有现有行。请预留锁等待时间、日志空间和回滚时间。']
+        }else if(g)s.groupActions=[...g.removal.map(x=>'REMOVE '+x.name),...g.ops.map(x=>x.kind+' '+x.k),...g.addition.map(x=>'ADD '+(x.name||x.kind))]
       }
     }
     if(!groups)for(const s of steps){

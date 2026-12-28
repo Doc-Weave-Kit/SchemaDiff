@@ -80,3 +80,13 @@ test('guard unmodeled metadata and prohibit a DML-only destination for drops',()
   const unrelated=compare(a,'CREATE TABLE Other(k int NULL)',o)
   assert.ok(!unrelated.steps.some(s=>s.feature==='add-table'&&s.possibleRename))
 })
+test('backfill requires an isolated named constant and explicit review',()=>{
+  const add=clause=>a.replace(/\);?$/,',x int NOT NULL '+clause+');')
+  const b=add('CONSTRAINT DF_X DEFAULT ((7))')
+  assert.equal(trial(a,b),null)
+  const o={backfill:true}
+  assert.match(trial(a,b,o).migration,/DEFAULT \(7\) WITH VALUES/)
+  for(const clause of ['','DEFAULT(1)','CONSTRAINT DF_X DEFAULT (1+2)','CONSTRAINT DF_X DEFAULT NULL'])
+    assert.equal(trial(a,add(clause),o),null)
+  assert.equal(trial(a,b.replace('x int','x varchar(9)'),o),null)
+})
