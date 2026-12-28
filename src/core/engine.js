@@ -16,7 +16,7 @@ export function createEngine(adapters) {
     const pair = {current:read(current,'current'), target:read(target,'target')}
     const diagnostics = [...pair.current.diagnostics,...pair.target.diagnostics,...a.validate(pair,config)]
     const included = a.scope(pair,config)
-    const index = snapshot => new Map(snapshot.objects.filter(included).map(o => [a.key(o.path,config),o]))
+    const index = snapshot => new Map(snapshot.objects.filter(included).map(o => [a.key(o.identity??o.path,config),o]))
     const left = index(pair.current), right = index(pair.target)
     const diff = [...new Set([...left.keys(),...right.keys()])].sort().map(id => {
       signal?.throwIfAborted()

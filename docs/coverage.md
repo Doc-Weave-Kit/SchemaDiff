@@ -32,3 +32,7 @@ No verified support for other builds or editions, online operations, database-wi
 The [ScriptDom comparison](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52240912521) checks 15 synthetic inputs against each of the 150 and 160 parsers. Run bash scripts/reference.sh with Node, .NET 8 and access to NuGet. These fixtures do not establish complete grammar support.
 
 Mobile WebKit passed a 390px viewport check, UTF-16 file import, local network request checks and cancellation on edit in the same compatibility workflow. This is browser emulation.
+
+### Extended SSMS comparison
+
+Declared aliases retain schema-qualified identity and base properties. Typed XML dependencies, special table features and unresolved aliases require manual review. ANSI_NULL_DFLT_ON and ANSI_NULL_DFLT_OFF supply contextual defaults when enabled. Multi-column ADD/DROP, ALTER INDEX DISABLE/REBUILD/SET and scheme NEXT USED are modeled. Exact or ASCII case-folding policy applies only to identifiers. Alternative definition-based constraint and index matching reports names and blocks ambiguous matches. These comparison policies never authorize an implicit rename.

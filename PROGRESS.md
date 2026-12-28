@@ -89,3 +89,7 @@ Pages run 52240984064 succeeded at https://doc-weave-kit.github.io/SchemaDiff/. 
 ## P3–P5 · relational state guards
 
 Resumed from 66194fd with a matching local Git tree. Added exact old, intermediate and target predicates for multiple objects per heap, named integer CHECK, anonymous integer defaults, composite FK, retained indexes and opt-in standalone index replacement/removal. npm test passed 28 tests. npm run check passed. New shapes gated pending disposable server tests in tests/integration/relations.js.
+
+## P1–P2 · native semantics
+
+After f8f5e06, added contextual nullability, forward alias resolution, typed XML references, sparse column sets, versioned generated columns, ordered multi-column ALTER, ALTER INDEX SET/REBUILD, NEXT USED, range and destination validation, resource dependencies, option defaults, independent index and constraint identity policies and ambiguity diagnostics. npm test passed 33 cases. SQLCLR, schema collections and opaque statements remain manual. Definition-based matching is explicitly comparison-only.

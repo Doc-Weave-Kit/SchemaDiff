@@ -17,6 +17,8 @@ const riskFlags={
   rebuild:['Review table rebuilds','审查重建表']
 }
 const labels={...riskFlags,
+  matchConstraints:['Match constraints by definition','按定义匹配约束'],
+  matchIndexes:['Match indexes by definition','按定义匹配索引'],
   convert:['Allow reviewed size and integer conversions','允许已审查的长度与整数转换'],
   completeColumns:['All columns exported','已导出所有列'],completeConstraints:['All constraints exported','已导出所有约束'],
   completeIndexes:['All indexes exported','已导出所有索引'],strictOrder:['Compare column order','比较列顺序'],

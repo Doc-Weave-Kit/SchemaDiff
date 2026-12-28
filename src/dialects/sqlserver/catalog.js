@@ -35,7 +35,7 @@ function heaps(snapshot,o){
 }
 
 export function recipe(steps,pair,o){
-  if(o.renames || o.full || o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
+  if(o.matchConstraints||o.matchIndexes||o.renames || o.full || o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
     !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
     !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
   const before=heaps(pair.current,o),after=heaps(pair.target,o)

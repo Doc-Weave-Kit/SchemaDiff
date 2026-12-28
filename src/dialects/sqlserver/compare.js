@@ -1,4 +1,5 @@
 import {canonical,stable,UNKNOWN} from '../../core/model.js'
+import {attributes,normalizeOptions,resolveTypes,checkStorage,identity} from './semantics.js'
 import {key,fold} from './parser.js'
 
 function diagnostic(code,message,obj,severity='error'){
@@ -12,14 +13,19 @@ export function normalize(snapshot,o){
     if(!diagnostics.some(d=>d.code===code && d.span?.offset===obj.span?.offset) && diagnostics.length<250)
       diagnostics.push(diagnostic(code,msg,obj))
   }
+  const identities=new Set(),indexNames=new Set()
   const uniqueKeys=new Map(), clustered=new Set(),pk=new Set(),defaults=new Set(),names=new Set(),columns=new Set()
   for(const obj of objects) {
     const p=obj.path.slice(0,2),id=key(p,o),n=obj.native
+    normalizeOptions(n)
+    resolveTypes(obj,byId,o,issue)
+    checkStorage(obj,byId,o,issue)
+    if(obj.kind==='table'&&byId.has(key([p[0]],o)))obj.refs.push([p[0]])
     if(obj.kind==='column'){
       if(n.index!=null)obj.ordinal=n.index
       if(!o.strictOrder) delete n.index
       columns.add(id)
-      if(n.type && ['char','varchar','nchar','nvarchar','text','ntext'].includes(n.type.name))
+      if(n.type && ['char','varchar','nchar','nvarchar','text','ntext'].includes(n.type.base?.name??n.type.name))
         n.collation=n.collation??(o.collation||UNKNOWN)
       if(n.identity && n.nullable?.state==='unknown')n.nullable=false
     }
@@ -27,6 +33,15 @@ export function normalize(snapshot,o){
       const k=key([p[0],n.name],o)
       if(names.has(k))issue('DUPLICATE','Duplicate constraint name in schema',obj)
       names.add(k)
+    }
+    if(obj.kind==='index'||['PK','UQ'].includes(n.kind)){
+      if(obj.kind==='index'||n.name){
+        const index=key([...p,n.name??obj.path.at(-1)],o)
+        if(indexNames.has(index))issue('DUPLICATE','Index and constraint name conflict',obj)
+        indexNames.add(index)
+      }
+      const cols=[...(n.keys||[]).map(k=>Array.isArray(k)?k[0]:k),...n.include||[]].map(x=>fold(x,o))
+      if(new Set(cols).size!==cols.length)issue('DUPLICATE','Duplicate key or INCLUDE column',obj)
     }
     if(n.kind==='PK'||n.kind==='UQ'||(n.unique&&!n.filter&&!n.disabled)){
       uniqueKeys.set(key([...p,'key',...n.keys.map(([name])=>name)],o),obj.path)
@@ -62,6 +77,10 @@ export function normalize(snapshot,o){
     obj.refs=[...new Map(obj.refs.map(path=>[key(path,o),path])).values()]
   }
   for(const obj of objects){
+    obj.identity=identity(obj,o)
+    const match=JSON.stringify(obj.identity)
+    if(identities.has(match))issue('AMBIGUOUS','Ambiguous definition under name policy',obj)
+    identities.add(match)
     if(obj.native.kind==='FK'){
       const n=obj.native
       const path=uniqueKeys.get(key([...n.reference,'key',...n.remote],o))
@@ -109,8 +128,12 @@ export function compare(a,b,o){
         visit(x[k],y[k],path?path+'.'+k:k)
     }else changes.push({property:path,old:x??null,new:y??null})
   }
-  visit(a.native,b.native,'')
-  const uncertain=changes.some(d=>['computed','expression','filter'].includes(d.property)) ||
+  visit(attributes(a.native,o),attributes(b.native,o),'')
+  if(a.kind==='index'&&o.matchIndexes&&fold(a.path[3],o)!==fold(b.path[3],o))
+    changes.push({property:'name',old:a.path[3],new:b.path[3]})
+  const numericDefault=x=>x.native.kind==='DEFAULT'&&x.native.expression?.length===1&&
+    x.native.expression[0][0]==='number'&&/^\d+$/.test(x.native.expression[0][1])
+  const uncertain=changes.some(d=>['computed','expression','filter'].includes(d.property)&&!(numericDefault(a)&&numericDefault(b))) ||
     [a,b].some(x=>x.native.nullable?.state==='unknown'||x.native.collation?.state==='unknown')
   return {status:uncertain?'unknown':changes.length?'modified':'unchanged',changes}
 }
