@@ -30,3 +30,7 @@ Contracts and build 5374fed (npm run check and npm run build passed). Implemente
 ## P1 · token stream
 
 Core 1a24661 passed GitHub Checks run 52237589457, including TypeScript checks. Initial scaffolding CI failed before src was populated. npm test passed 4 tests after lexer and batch splitter. Next parse statements and handle settings.
+
+## P1 · parser
+
+Lexer f395230. Added cursor grammar, SQL Server types, SSMS transitions, constraint/index and partition models. npm test passed 7 tests including synthetic non-semicolon exports and 11 unsupported inputs. See coverage for partial syntax. Next normalize and plan.
