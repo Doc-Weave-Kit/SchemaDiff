@@ -1,20 +1,22 @@
+import type {Native,Config,Step,Pair,Snapshot,SqlType} from './model.js'
+import type {Group,TableGroup,Operation,Column,Columns,Extra} from './recipes.js'
 // Closed grammar for ordinary PRIMARY heaps. No expression or input SQL is replayed.
 import {reviewed,reviewState,reviewData} from './reviewed.js'
 import {attach,relationPredicates} from './relations.js'
 import {physicalRecipe,physicalState,placement} from './physical.js'
 import {complete} from './plan.js'
-export const quote=s=>'['+s.replaceAll(']',']]')+']'
-export const literal=s=>"N'"+s.replaceAll("'","''")+"'"
-const qualified=p=>p.map(quote).join('.')
+export const quote=(s:string)=>'['+s.replaceAll(']',']]')+']'
+export const literal=(s:string)=>"N'"+s.replaceAll("'","''")+"'"
+const qualified=(p:string[])=>p.map(quote).join('.')
 const collations=['Latin1_General_100_BIN2']
-const safe=s=>typeof s==='string' && /^[A-Za-z_][A-Za-z_0-9]{0,127}$/.test(s)
-const eq=(field,s)=>field+' COLLATE Latin1_General_100_BIN2 = '+literal(s)
-const sized=t=>['nvarchar','varchar'].includes(t.name)
-const bytes=t=>t.name==='int'?4:t.name==='bigint'?8:t.name==='decimal'?
-  t.precision<=9?5:t.precision<=19?9:t.precision<=28?13:17:t.bytes
-const capacity=t=>bytes(t)===-1?Infinity:bytes(t)
-const numeric=t=>'decimal('+t.precision+','+t.scale+')'
-function identityPredicate(n){
+const safe=(s:unknown):s is string=>typeof s==='string' && /^[A-Za-z_][A-Za-z_0-9]{0,127}$/.test(s)
+const eq=(field:string,s:string)=>field+' COLLATE Latin1_General_100_BIN2 = '+literal(s)
+const sized=(t:SqlType)=>['nvarchar','varchar'].includes(t.name)
+const bytes=(t:SqlType)=>t.name==='int'?4:t.name==='bigint'?8:t.name==='decimal'?
+  t.precision!<=9?5:t.precision!<=19?9:t.precision!<=28?13:17:t.bytes!
+const capacity=(t:SqlType)=>bytes(t)===-1?Infinity:bytes(t)
+const numeric=(t:SqlType)=>'decimal('+t.precision+','+t.scale+')'
+function identityPredicate(n:Native){
   if(!n.identity)return 'c.is_identity=0'
   const {seed,increment,replication}=n.identity
   return `c.is_identity=1 AND EXISTS (SELECT 1 FROM sys.identity_columns ic WHERE ic.object_id=c.object_id
@@ -22,8 +24,8 @@ function identityPredicate(n){
           AND TRY_CONVERT(decimal(38,0),ic.increment_value)=${increment} AND ic.is_not_for_replication=${+replication})`
 }
 
-function heaps(snapshot,o){
-  const tables=new Map()
+function heaps(snapshot:Pick<Snapshot,'objects'>,o:Config){
+  const tables=new Map<string,Columns>()
   for(const x of snapshot.objects){
     if(x.kind!=='table')continue
     if(x.path[0]!=='dbo'||!safe(x.path[1])||Object.keys(x.native).some(k=>k!=='storage')||
@@ -37,10 +39,10 @@ function heaps(snapshot,o){
     const n=x.native,t=n.type
     if(!t || !['varchar','nvarchar','int','bigint','decimal'].includes(t.name)||typeof n.nullable!=='boolean'||
       Object.keys(n).some(k=>!['type','nullable','collation','identity'].includes(k)) ||
-      (sized(t) && (n.collation!==o.collation || !(t.bytes>0||t.bytes===-1))))return null
+      (sized(t) && (n.collation!==o.collation || !(t.bytes!>0||t.bytes===-1))))return null
     if(n.identity&&(!['int','bigint'].includes(t.name)||n.nullable||
       ![n.identity.seed,n.identity.increment].every(v=>/^-?\d{1,18}$/.test(v))))return null
-    tables.get(x.path[1])?.set(x.path[3],n)
+    tables.get(x.path[1])?.set(x.path[3],n as Column)
   }
   for(const columns of tables.values()){
     if(!columns.size||columns.size>64||[...columns.values()].filter(n=>n.identity).length>1||[...columns.values()].reduce((a,n)=>a+(bytes(n.type)===-1?24:bytes(n.type))+2,0)>7900)return null
@@ -50,8 +52,8 @@ function heaps(snapshot,o){
 
 const switches=['full','rerun','strictOrder','completeColumns','completeConstraints','completeIndexes',
   'backfill','confirmDatabase','maintenance','mapDatabases','columnstore','convert','dropTable','dropColumn','dropIndex',
-  'dropConstraint','referencesReviewed','allowRename','dependencies','matchConstraints','matchIndexes','rebuild']
-export function recipe(steps,pair,o){
+  'dropConstraint','referencesReviewed','allowRename','dependencies','matchConstraints','matchIndexes','rebuild'] as const
+export function recipe(steps:Step[],pair:Pair,o:Config):Group[]|null{
   if(switches.some(k=>o[k]!==undefined&&typeof o[k]!=='boolean'))return null
   if(pair.current.diagnostics.some(d=>d.severity==='error')||pair.target.diagnostics.some(d=>d.severity==='error'))return null
   if(o.matchConstraints||o.matchIndexes|| o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
@@ -62,9 +64,9 @@ export function recipe(steps,pair,o){
   if(steps.some(s=>s.after?.native.columnstore))return physicalRecipe(steps,pair,o,{safe,quote,heaps})
   const before=heaps(pair.current,o),after=heaps(pair.target,o)
   if(!before||!after||!after.size||after.size>16||steps.length>64)return null
-  const groups=[]
+  const groups:TableGroup[]=[]
   for(const [name,columns] of after){
-    const old=before.get(name),ops=[]
+    const old=before.get(name),ops:Operation[]=[]
     if(old){
       for(const [k] of old)if(!columns.has(k))return null
       for(const [k,n] of columns){
@@ -88,7 +90,7 @@ export function recipe(steps,pair,o){
       }
     }
     if(ops.length>8||!old&&[...columns.values()].some(n=>n.identity))return null
-    groups.push({name,table:qualified(['dbo',name]),old,columns,ops})
+    groups.push({name,table:qualified(['dbo',name]),old,columns,ops,before:[],after:[],incoming:[],removal:[],addition:[]})
   }
   if(!attach(groups,pair,o,{quote,safe}))return null
   const allowed=['expand','nullability','convert','add-column','add-table','add-index','add-constraint',
@@ -100,28 +102,28 @@ export function recipe(steps,pair,o){
   return groups
 }
 
-function definition(k,n){
+function definition(k:string,n:Column){
   const t=n.type
   return quote(k)+' '+(t.name==='decimal'?numeric(t):t.name)+(sized(t)?'('+t.length+') COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
 }
-function columnPredicate([k,n],extras){
+function columnPredicate([k,n]:[string,Column],extras:Extra[]){
   const t=n.type
   return `EXISTS (SELECT 1 FROM sys.columns c JOIN sys.types y ON y.user_type_id=c.user_type_id
       WHERE c.object_id=t.object_id AND ${eq('c.name',k)} AND y.name=${literal(t.name)}
       AND y.is_user_defined=0 AND c.system_type_id=c.user_type_id AND c.max_length=${bytes(t)}
-      AND c.is_nullable=${+n.nullable} AND ${sized(t)?eq('c.collation_name',n.collation):'c.collation_name IS NULL'}
+      AND c.is_nullable=${+n.nullable} AND ${sized(t)?eq('c.collation_name',n.collation!):'c.collation_name IS NULL'}
       AND ${identityPredicate(n)} AND c.is_computed=0
       ${t.name==='decimal'?'AND c.precision='+t.precision+' AND c.scale='+t.scale:''} AND c.is_rowguidcol=0 AND c.is_sparse=0
       AND c.is_filestream=0 AND c.is_column_set=0 AND c.is_hidden=0 AND c.is_masked=0
       AND c.generated_always_type=0 AND c.encryption_type IS NULL AND c.default_object_id${extras.some(x=>x.kind==='D'&&x.column===k)?'<>':'='}0
       AND c.rule_object_id=0 AND c.is_replicated=0 AND c.is_merge_published=0${sized(t)?' AND c.is_ansi_padded=1':''})`
 }
-function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
+function state(g:Group,columns:Columns|null|undefined,o:Config,extras=columns===g.columns?g.after:g.before){
   if(!columns)return `NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(g.name)})`
   const p=g.physical,target=columns===g.columns
   return `EXISTS (SELECT 1 FROM sys.tables t
     JOIN sys.indexes i ON i.object_id=t.object_id AND i.index_id=${p?.clustered&&target?1:0}
-    WHERE t.schema_id=SCHEMA_ID(N'dbo') AND ${eq('t.name',g.name)} AND ${placement(p||{},eq,literal)}
+    WHERE t.schema_id=SCHEMA_ID(N'dbo') AND ${eq('t.name',g.name)} AND ${placement(p,eq,literal)}
     AND t.is_ms_shipped=0 AND t.is_memory_optimized=0 AND t.temporal_type=0
     AND t.is_filetable=0 AND t.is_external=0 AND t.is_node=0 AND t.is_edge=0
     AND t.is_replicated=0 AND t.is_merge_published=0 AND t.is_tracked_by_cdc=0
@@ -141,7 +143,7 @@ function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
     AND (SELECT COUNT(*) FROM sys.columns WHERE object_id=t.object_id)=${columns.size}
     AND ${[...columns].map(entry=>columnPredicate(entry,extras)).join('\n    AND ')})`
 }
-function header(o){
+function header(o:Config){
   return `-- SchemaDiff | isolated maintenance window required. Use a fresh connection.
 -- Expected database ${o.database} | SQL Server ${o.version} | ${o.collation}
 -- ${o.rerun?'Skip exact target groups':'Require old state for every changed group'}. Review backups, external dependencies and transaction log capacity.
@@ -157,21 +159,21 @@ IF EXISTS (SELECT 1 FROM sys.triggers WHERE parent_class=0 AND is_disabled=0)
  OR EXISTS (SELECT 1 FROM sys.server_triggers WHERE is_disabled=0)
  THROW 51004, 'DDL trigger requires manual review', 1;`
 }
-const dynamic=sql=>'EXEC sys.sp_executesql '+literal(sql)+';'
-function checkData(g){
-  const checks=[]
+const dynamic=(sql:string)=>'EXEC sys.sp_executesql '+literal(sql)+';'
+function checkData(g:Group){
+  const checks:string[]=[]
   for(const x of g.addition){
     const check=x.check?.(g.table)
     if(check)checks.push(dynamic(check))
   }
   for(const op of g.ops){
     const k=quote(op.k)
-    function reject(condition,code,reason){
+    function reject(condition:string,code:number,reason:string){
       checks.push(dynamic(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${condition}) THROW ${code}, '${reason} in ${g.table}.${k}', 1;`))
     }
     if(op.check)reject(k+' IS NULL',51006,'NULL data')
     if(op.decimalChange){
-      const dest=numeric(op.n.type),src=numeric(op.original)
+      const dest=numeric(op.n.type),src=numeric(op.original!)
       const converted='TRY_CONVERT('+dest+', '+k+')'
       const back='TRY_CONVERT('+src+', '+converted+')'
       reject(k+' IS NOT NULL AND '+converted+' IS NULL',51018,'Decimal overflow')
@@ -185,12 +187,12 @@ function checkData(g){
 }
 // Acquire an exclusive table lock before data-dependent checks. The caller
 // must still isolate schema changes and stop writers for the entire deployment.
-function lock(g,o){
+function lock(g:Group,o:Config){
   if(!g.old||g.review)return ''
   const stmt='DECLARE @marker int; SELECT TOP (1) @marker=1 FROM '+g.table+' WITH (TABLOCKX,HOLDLOCK);'
   return 'IF '+state(g,g.old,o)+' '+dynamic(stmt)
 }
-function pre(g,o){
+function pre(g:Group,o:Config){
   if(g.review){
     const old=reviewState(g,false,o,{state,literal,eq}),target=reviewState(g,true,o,{state,literal,eq})
     const data=reviewData(g,quote,dynamic)
@@ -200,18 +202,18 @@ ${data?'IF '+old+' '+data.replace(' WITH (TABLOCKX,HOLDLOCK)',''):''}`
   const target=state(g,g.columns,o),old=state(g,g.old,o)
   const changed=g.physical||!g.old||g.ops.length||g.addition.length||g.removal.length
   const conflicts=g.addition.filter(x=>x.kind!=='IX'&&x.name&&!g.removal.some(r=>r.name===x.name))
-    .map(x=>`IF (${old}) AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(x.name)}) THROW 51013, 'Constraint name conflict', 1;`)
+    .map(x=>`IF (${old}) AND EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(x.name!)}) THROW 51013, 'Constraint name conflict', 1;`)
   const checks=checkData(g)
   return `IF NOT (${old})${o.rerun && changed?' AND NOT ('+target+')':''}
   THROW 51005, 'Unexpected schema or dependency in ${g.table}', 1;
 ${conflicts.join('\n')}
 ${checks?'IF '+old+' BEGIN\n'+checks+'\nEND;':''}`
 }
-function post(g,o){
+function post(g:Group,o:Config){
   if(g.review)return `IF NOT (${reviewState(g,true,o,{state,literal,eq})}) THROW 51007, 'Target mismatch', 1;`
   return `IF NOT (${state(g,g.columns,o)}) THROW 51007, 'Target mismatch in ${g.table}', 1;`
 }
-function write(g,o){
+function write(g:Group,o:Config){
   if(g.review){
     const old=reviewState(g,false,o,{state,literal,eq})
     return `IF ${old}
@@ -228,8 +230,8 @@ ${o.rerun?post(g,o)+"\nPRINT N'Skipped "+g.table+"';":"THROW 51010, 'Expected or
 END;`
   }
   if(!g.physical&&g.old&&!g.ops.length&&!g.removal.length&&!g.addition.length)return ''
-  const lines=[],intermediate=new Map(g.old),extras=[...g.before]
-  function transition(sql,advance){
+  const lines:string[]=[],intermediate=new Map(g.old),extras=[...g.before]
+  function transition(sql:string,advance:()=>void){
     lines.push(`IF NOT (${state(g,intermediate,o,extras)}) THROW 51008, 'Concurrent drift in ${g.table}', 1;`)
     lines.push(dynamic(sql))
     advance()
@@ -240,8 +242,8 @@ END;`
     lines.push(dynamic('CREATE TABLE '+g.table+' ('+[...g.columns].map(([k,n])=>definition(k,n)).join(', ')+') ON [PRIMARY];'))
   }
   for(const x of g.removal){
-    transition(x.kind==='IX'?'DROP INDEX '+quote(x.name)+' ON '+g.table+';':
-      'ALTER TABLE '+g.table+' DROP CONSTRAINT '+quote(x.name)+';',()=>extras.splice(extras.indexOf(x),1))
+    transition(x.kind==='IX'?'DROP INDEX '+quote(x.name!)+' ON '+g.table+';':
+      'ALTER TABLE '+g.table+' DROP CONSTRAINT '+quote(x.name!)+';',()=>extras.splice(extras.indexOf(x),1))
   }
   if(g.backfill){
     const [op]=g.ops,d=g.backfill
@@ -268,7 +270,7 @@ BEGIN
 ${o.rerun?post(g,o)+"\nPRINT N'Skipped "+g.table+"';":"THROW 51010, 'Expected original state', 1;"}
 END;`
 }
-export function scripts(groups,o){
+export function scripts(groups:Group[],o:Config){
   const locks=groups.map(g=>lock(g,o)).join('\n')
   const preflight=groups.map(g=>pre(g,o)).join('\n')
   const verify=groups.map(g=>post(g,o)).join('\n')

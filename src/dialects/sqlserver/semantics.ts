@@ -1,18 +1,19 @@
-import {canonical} from '../../core/model.js'
+import type {Native,Config,SqlObject,Issue,Key} from './model.js'
+import {canonical,isUnknown} from '../../core/model.js'
 import {key,fold} from './parser.js'
 
 // Only identifiers participate in case folding. String tokens never do.
-export function attributes(source,o){
+export function attributes(source:Native,o:Config){
   const n={...source}
   if(o.names==='ascii-ci'){
-    const f=x=>fold(x,o)
-    for(const field of ['column','name','fn','nextUsed','textImage','filestream'])
+    const f=(x:string)=>fold(x,o)
+    for(const field of ['column','name','fn','nextUsed','textImage','filestream'] as const)
       if(typeof n[field]==='string')n[field]=f(n[field])
-    for(const field of ['columns','remote','reference','destinations','include','order'])
+    for(const field of ['columns','remote','reference','destinations','include','order'] as const)
       if(n[field])n[field]=n[field].map(f)
     if(n.include)n.include.sort()
-    if(n.keys)n.keys=n.keys.map(k=>Array.isArray(k)?[f(k[0]),k[1]]:f(k))
-    for(const field of ['computed','expression','filter'])
+    if(n.keys)n.keys=n.keys.map(k=>Array.isArray(k)?[f(k[0]),k[1]]:f(k)) as Key[]|string[]
+    for(const field of ['computed','expression','filter'] as const)
       if(n[field])n[field]=n[field].map(([k,v])=>[k,k==='id'?f(v):v])
     if(n.storage)n.storage={space:f(n.storage.space),partition:n.storage.partition.map(f)}
   }
@@ -23,38 +24,38 @@ const defaults={PAD_INDEX:'OFF',IGNORE_DUP_KEY:'OFF',STATISTICS_NORECOMPUTE:'OFF
   ALLOW_ROW_LOCKS:'ON',ALLOW_PAGE_LOCKS:'ON',OPTIMIZE_FOR_SEQUENTIAL_KEY:'OFF',
   STATISTICS_INCREMENTAL:'OFF',DROP_EXISTING:'OFF',SORT_IN_TEMPDB:'OFF',ONLINE:'OFF'}
 
-export function normalizeOptions(n){
+export function normalizeOptions(n:Native){
   if(!n.options)return
   const options={...n.options}
   for(const [k,v] of Object.entries(defaults))if(options[k]===v)delete options[k]
   if(Object.keys(options).length)n.options=options
   else delete n.options
 }
-export function resolveTypes(obj,byId,o,issue){
+export function resolveTypes(obj:SqlObject,byId:Map<string,SqlObject>,o:Config,issue:Issue){
   const n=obj.native,t=n.type
   if(!t)return
   if(t.name==='alias'){
-    const path=['@type',...t.declared],alias=byId.get(key(path,o))
+    const path=['@type',...t.declared!],alias=byId.get(key(path,o))
     obj.refs.push(path)
-    if(!alias||alias.native.base.name==='alias')return issue('UNKNOWN_TYPE','Alias base not resolved',obj)
+    if(!alias?.native.base||alias.native.base.name==='alias')return issue('UNKNOWN_TYPE','Alias base not resolved',obj)
     n.type={...t,base:alias.native.base}
-    if(n.nullable?.state==='unknown')n.nullable=alias.native.nullable
+    if(isUnknown(n.nullable))n.nullable=alias.native.nullable
   }
   if(t.collection){
     obj.refs.push(['@xml',...t.collection])
     issue('TYPED_XML','XML collection definition is external',obj)
   }
-  if(t.name==='rowversion'&&n.nullable?.state==='unknown')n.nullable=false
+  if(t.name==='rowversion'&&isUnknown(n.nullable))n.nullable=false
   if(n.identity&&(n.identity.increment==='0'||n.nullable===true))issue('IDENTITY','Invalid identity definition',obj)
 }
-export function checkStorage(obj,byId,o,issue){
+export function checkStorage(obj:SqlObject,byId:Map<string,SqlObject>,o:Config,issue:Issue){
   const n=obj.native,p=obj.path.slice(0,2)
   if(obj.kind==='partitionFunction'){
-    const boundaries=n.boundaries.map(b=>canonical(b))
+    const boundaries=n.boundaries!.map(b=>canonical(b))
     if(new Set(boundaries).size!==boundaries.length)issue('PARTITION','Duplicate partition boundary',obj)
-    if(['int','bigint','smallint','tinyint'].includes(n.parameter.name)){
+    if(['int','bigint','smallint','tinyint'].includes(n.parameter!.name)){
       let last=null
-      for(const b of n.boundaries){
+      for(const b of n.boundaries!){
         const text=b.map(x=>x[1]).join('')
         if(!/^-?\d{1,19}$/.test(text)){issue('PARTITION','Nonliteral partition boundary',obj);break}
         const v=BigInt(text)
@@ -64,15 +65,15 @@ export function checkStorage(obj,byId,o,issue){
     }
   }
   if(obj.kind==='partitionScheme'){
-    const fn=byId.get(key(['@function',n.fn],o))
-    if(fn&&(n.all?n.destinations.length!==1:n.destinations.length<fn.native.boundaries.length+1))
+    const fn=byId.get(key(['@function',n.fn!],o))
+    if(fn&&(n.all?n.destinations!.length!==1:n.destinations!.length<fn.native.boundaries!.length+1))
       issue('PARTITION','Destination count does not cover partitions',obj)
-    obj.resources=[...new Set([...n.destinations,n.nextUsed].filter(Boolean))]
+    obj.resources=[...new Set([...n.destinations!,n.nextUsed].filter((s):s is string=>!!s))]
   }
   if(!n.storage)return
   if(!n.storage.partition.length){obj.resources=[n.storage.space];return}
   const scheme=byId.get(key(['@scheme',n.storage.space],o))
-  const fn=scheme&&byId.get(key(['@function',scheme.native.fn],o))
+  const fn=scheme&&byId.get(key(['@function',scheme.native.fn!],o))
   const path=[...p,'column',n.storage.partition[0]],column=byId.get(key(path,o))
   if(!column)issue('PARTITION','Unknown partition column',obj)
   else if(fn&&canonical(column.native.type)!==canonical(fn.native.parameter))
@@ -82,7 +83,7 @@ export function checkStorage(obj,byId,o,issue){
 
 // Optional comparison policy. Ambiguity blocks matching and all name-only
 // changes stay visible. Never classify a name as system generated by prefix.
-export function identity(obj,o){
+export function identity(obj:SqlObject,o:Config){
   const n=attributes(obj.native,o)
   if(obj.kind==='constraint'&&!n.name)return [...obj.path.slice(0,2),'anonymous',canonical(n)]
   if(obj.kind==='constraint'&&o.matchConstraints||obj.kind==='index'&&o.matchIndexes){

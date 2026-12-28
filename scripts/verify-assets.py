@@ -1,12 +1,12 @@
-"""Compare the published static files with the exact checked-out sources."""
+"""Compare the published static files with the compiled browser build."""
 import hashlib
 from pathlib import Path
 import time
 from urllib.request import Request, urlopen
 
-root=Path('src')
+root=Path('dist')
 origin='https://doc-weave-kit.github.io/SchemaDiff/'
-assets={p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file()}
+assets={p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file() and not p.name.endswith('.d.ts')}
 assert 'index.html' in assets and 'ui/worker.js' in assets
 pending=dict(assets)
 for attempt in range(4):

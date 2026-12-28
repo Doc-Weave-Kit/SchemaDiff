@@ -28,4 +28,8 @@ V1 仅支持 SQL Server。浏览器在本地解析 SSMS 导出的表结构、比
 
 浏览器通过模块 Worker 处理，不连接数据库，不上传脚本。仅在本地保存语言与主题偏好。下载文件、JSON、剪贴板和浏览器会话恢复可能包含敏感内容。使用后清空编辑器。
 
-使用 Node 22+，依次运行 `npm run check`、`npm test`、`npm run build`。运行 `python -m http.server 8123 --bind 127.0.0.1 --directory dist` 后即可在本机离线使用。Docker 集成测试命令为 `bash scripts/integration.sh 2019` 和 `bash scripts/integration.sh 2022`，仅用于隔离的临时测试环境。通过检查后将构建内容发布到 gh-pages 根目录。扩展适配器请参考[架构约定](docs/architecture.md)。许可证为 Apache-2.0。
+使用 Node 22+。先运行 `npm ci` 安装唯一的开发依赖 TypeScript 5.9.3。执行 `npm run check` 严格检查所有源码，并单独检查 Worker 环境。`npm test` 会先编译，再检查生成的类型声明和运行测试。修改源码后可单独执行 `npm run build`。
+
+源码入口为 `src/index.ts`，编译后在 JavaScript 和 TypeScript 中均从 `./dist/index.js` 导入 `compare`。TypeScript 自动读取同目录的 `index.d.ts`，可直接使用 `Options`、`Result`、`Difference` 和 `Step` 等类型。
+
+运行 `python -m http.server 8123 --bind 127.0.0.1 --directory dist` 后即可在本机离线使用。Docker 集成测试命令为 `bash scripts/integration.sh 2019` 和 `bash scripts/integration.sh 2022`，仅用于隔离的临时测试环境。通过检查后，将 `dist/` 中的 HTML、CSS、SVG 和 JavaScript 按原目录结构发布到 `gh-pages` 根目录，保留 `.nojekyll`。扩展适配器请参考[架构约定](docs/architecture.md)。许可证为 Apache-2.0。

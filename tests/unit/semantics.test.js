@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compare} from '../../src/index.js'
+import {compare} from '../../dist/index.js'
 import {settings} from '../integration/probe.js'
 
 test('batch settings, ignored payloads and multi-column ALTER transitions',()=>{

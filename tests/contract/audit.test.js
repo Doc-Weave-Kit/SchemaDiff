@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {compare} from '../../src/index.js'
-import {order} from '../../src/core/graph.js'
+import {compare} from '../../dist/index.js'
+import {order} from '../../dist/core/graph.js'
 
 // Independent transitive closure, exhaustive over all directed edges on three
 // vertices. Compare graph membership and cross-component order against DFS.

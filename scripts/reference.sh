@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Compare syntax acceptance for the shared, synthetic subset only.
 set -euo pipefail
+npm run build
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 root="$PWD"

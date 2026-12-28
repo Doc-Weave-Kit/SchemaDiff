@@ -1,7 +1,7 @@
 // Consumer-side audit. Import only the public entry point. The expected
 // operations and safety checks are deliberately independent of the planner.
 import assert from 'node:assert/strict'
-import {compare} from '../../src/index.js'
+import {compare} from '../../dist/index.js'
 
 const t='CREATE TABLE T (a int NOT NULL,b int NULL);'
 const pk='ALTER TABLE T ADD CONSTRAINT PK_T PRIMARY KEY NONCLUSTERED(a);'

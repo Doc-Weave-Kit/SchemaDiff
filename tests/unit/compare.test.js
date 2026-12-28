@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {compare,dialect} from '../../src/index.js'
+import {compare,dialect} from '../../dist/index.js'
 import {readFileSync} from 'node:fs'
 const o={collation:'Latin1_General_100_BIN2'}
 test('semantic equivalence and canonical normalization',()=>{

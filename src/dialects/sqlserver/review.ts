@@ -1,18 +1,20 @@
+import type {Pair,Config} from './model.js'
+import type {Diagnostic,Mapping} from '../../core/model.js'
 import {key} from './parser.js'
 import {canonical} from '../../core/model.js'
 
 // A mapping alone never authorizes SQL. The reviewed recipe verifies the entire
 // transition and requires separate rename and external reference confirmations.
-export function reviewMappings(pair,o){
-  const diagnostics=[],mappings=[]
+export function reviewMappings(pair:Pair,o:Config){
+  const diagnostics:Diagnostic[]=[],mappings:Mapping[]=[]
   if(!o.renames)return {diagnostics,mappings}
   const current=new Map(pair.current.objects.map(x=>[key(x.path,o),x]))
   const target=new Map(pair.target.objects.map(x=>[key(x.path,o),x]))
-  const used=new Set()
-  function issue(message){
+  const used=new Set<string>()
+  function issue(message:string){
     diagnostics.push({severity:'error',code:'RENAME',message,remedy:'Provide unique source and destination paths in the same schema or table.'})
   }
-  const parsePath=s=>{
+  const parsePath=(s:string)=>{
     const parts=s.trim().split('.')
     if(![2,3].includes(parts.length)||!parts.every(p=>/^[A-Za-z_][A-Za-z0-9_]*$/.test(p)))return null
     return parts.length===2?parts:[parts[0],parts[1],'column',parts[2]]
@@ -21,7 +23,7 @@ export function reviewMappings(pair,o){
     if(mappings.length+diagnostics.length>=64){issue('Too many mappings');break}
     const paths=row.split('->').map(parsePath)
     if(paths.length!==2||paths.includes(null)){issue('Expected schema.table[.column] -> schema.table[.column]');continue}
-    const [from,to]=paths.map(p=>key(p,o))
+    const [from,to]=paths.map(p=>key(p!,o))
     const a=current.get(from),b=target.get(to)
     if(!a||!b||a.kind!==b.kind||!['table','column'].includes(a.kind)||current.has(to)||target.has(from)||
        used.has(from)||used.has(to)||key(a.path.slice(0,-1),o)!==key(b.path.slice(0,-1),o)){

@@ -57,7 +57,7 @@ test('filtered index options are typed, never replay expressions',()=>{
   assert.equal(trial(a,changed.replace('IS NOT NULL','IS NOT NULL OR id=1')),null)
 })
 import {settings} from '../integration/probe.js'
-import {compare} from '../../src/index.js'
+import {compare} from '../../dist/index.js'
 test('public reviewed changes require boolean confirmation and preserve rename identity',()=>{
   const b=a.replace('v int','newName int')
   const options={...settings,referencesReviewed:true,renames:'dbo.T.v -> dbo.T.newName',allowRename:true}

@@ -1,13 +1,15 @@
+import type {Config,Token} from './model.js'
+import type {Span} from '../../core/model.js'
 // Special definitions stay available for inspection but cannot be partially
 // interpreted as ordinary rowstore input. Preserve their token streams.
 import {expression} from './grammar.js'
-export function special(part){
+export function special(part:Token[]){
   const [a,b,c]=part.map(t=>t.kw)
   if(a==='ALTER' && b==='PARTITION')return 'PARTITION_MOVEMENT'
-  if(a==='CREATE' && ['TRIGGER','FUNCTION','PROCEDURE','PROC','VIEW'].includes(b))return 'EXTERNAL_DEPENDENCY'
-  if(a==='CREATE' && ['XML','SPATIAL','FULLTEXT','PRIMARY'].includes(b))return 'SPECIAL_INDEX'
+  if(a==='CREATE' && ['TRIGGER','FUNCTION','PROCEDURE','PROC','VIEW'].includes(b??''))return 'EXTERNAL_DEPENDENCY'
+  if(a==='CREATE' && ['XML','SPATIAL','FULLTEXT','PRIMARY'].includes(b??''))return 'SPECIAL_INDEX'
   if(a==='CREATE' && b==='EXTERNAL' && c==='TABLE')return 'EXTERNAL_TABLE'
-  if(!['CREATE','ALTER'].includes(a)||b!=='TABLE')return null
+  if(!['CREATE','ALTER'].includes(a??'')||b!=='TABLE')return null
   const flags=new Set(part.map(t=>t.kw))
   if(flags.has('SYSTEM_VERSIONING')||flags.has('PERIOD'))return 'TEMPORAL'
   if(flags.has('LEDGER'))return 'LEDGER'
@@ -18,14 +20,14 @@ export function special(part){
   if(flags.has('COLUMN_SET'))return 'COLUMN_SET'
   return null
 }
-export function preserveSpecial(part,kind,span){
+export function preserveSpecial(part:Token[],kind:string,span:Span){
   return {kind,span,tokens:expression(part)}
 }
 
 // Collect review edges even for definitions which are not safe to compare.
-export function specialReferences(part,feature,o){
+export function specialReferences(part:Token[],feature:string,o:Config){
   const references=[]
-  const qualified=i=>{
+  const qualified=(i:number)=>{
     if(!['word','identifier'].includes(part[i]?.kind))return null
     if(part[i+1]?.kw==='.'&&['word','identifier'].includes(part[i+2]?.kind))
       return [part[i].value,part[i+2].value]
@@ -37,7 +39,7 @@ export function specialReferences(part,feature,o){
   for(const [i,t] of part.entries()){
     const kind=t.kw==='HISTORY_TABLE'?'history':
       t.kw==='ON'&&part[1]?.kw==='TRIGGER'?'trigger':
-      ['FROM','JOIN','REFERENCES'].includes(t.kw)?'external':null
+      ['FROM','JOIN','REFERENCES'].includes(t.kw??'')?'external':null
     if(!kind)continue
     const path=qualified(i+(kind==='history'?2:1))
     if(path)references.push({kind,path})

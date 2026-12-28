@@ -1,7 +1,7 @@
 // Run with a bounded V8 heap. Measure complete semantic comparison and
 // materialization, including references, after reversing declaration order.
 import assert from 'node:assert/strict'
-import {compare} from '../src/index.js'
+import {compare} from '../dist/index.js'
 const count=2500
 const tables=Array.from({length:count},(_,i)=>
   'CREATE TABLE [dbo].[Ledger'+i+'] ([id] int NOT NULL,[name] nvarchar(40) NULL,[amount] decimal(15,4) NULL);\nGO\n'+

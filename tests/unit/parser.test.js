@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {parse} from '../../src/dialects/sqlserver/parser.js'
+import {parse} from '../../dist/dialects/sqlserver/parser.js'
 const read=text=>parse(text,'target',{schema:'dbo',version:2022})
 test('SSMS batches, typed columns, references and constraints',()=>{
   const r=read(readFileSync('tests/fixtures/sqlserver/export.sql','utf8'))

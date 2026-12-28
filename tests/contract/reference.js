@@ -1,7 +1,7 @@
 import {releaseCases} from "./release.js"
 import {readFileSync} from 'node:fs'
-import {dialect} from '../../src/index.js'
-import {examples} from '../../src/ui/examples.js'
+import {dialect} from '../../dist/index.js'
+import {examples} from '../../dist/ui/examples.js'
 const inputs=[...new Set([
   readFileSync('tests/fixtures/sqlserver/export.sql','utf8'),
   ...Object.values(examples).flat(),

@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {lex,statements} from '../../src/dialects/sqlserver/lexer.js'
+import {lex,statements} from '../../dist/dialects/sqlserver/lexer.js'
 test('nested comments, escaped names, Unicode and numeric spans',()=>{
   const t=lex("/* outer /*inner*/ */\r\n [a]]b] \"x\"\"y\" N'北''京;\nGO' .5E-3 0x1FF")
   assert.deepEqual(t.map(x=>x.value),['a]b','x"y',"北'京;\nGO",'.5E-3','0x1FF'])

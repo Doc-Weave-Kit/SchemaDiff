@@ -163,3 +163,9 @@ Remaining gates are independent review and a production-ready release. Before li
 Verified [e815c31](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/e815c31f86b36f0ed249bfb58737bd7b9619f3e1) against the final workflow results. All [14 main jobs](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994531) passed, including six suites each on SQL Server 2019 and 2022. [WebKit and ScriptDom](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994451) passed. The [live browser check](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52285994374) verified the bilingual organization entry, preference transfer, SQL copy and download, and byte equality for all 25 published files.
 
 Preview acceptance is complete within the documented scope. The 74/76 count preserves the original checklist. The remaining work is independent review followed by V1 release. This status update changes documentation only.
+
+## 2026-12-29 · TypeScript migration
+
+Converted all 22 application modules to strict TypeScript. The browser and Node suites use the compiled ES modules. TypeScript is pinned as a development dependency. CI checks the worker separately and compiles a consumer of the emitted public declarations. The Pages check compares runtime assets against a clean build after deployment.
+
+Local checks on Node 24.24.0 passed with 45 Node tests and the Chromium smoke suite. The 2,500-table benchmark completed in 1,861 ms under a 256 MiB V8 old-space limit. A one-off comparison with d1f1483 produced identical JSON for 456 comparisons across both engine versions and six option sets. All 262 reference cases matched byte for byte. This checks generated inputs to ScriptDom. Live engine and ScriptDom results are tracked separately in CI. No change to the preview release gates.

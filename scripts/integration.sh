@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+npm run build
 case "$1" in
   2019) tag=2019-CU28-ubuntu-20.04 ;;
   2022) tag=2022-CU16-ubuntu-22.04 ;;

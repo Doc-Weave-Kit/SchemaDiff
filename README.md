@@ -22,8 +22,10 @@ For backfill, use an otherwise unchanged heap and add a single column such as `F
 
 ### Local API
 
+Run `npm ci` and `npm run build` first. JavaScript and TypeScript consumers use the same built ES module. TypeScript resolves `dist/index.d.ts` alongside it. The entry point exports `Options`, `Result`, `Difference`, `Step` and `Diagnostic` as types.
+
 ```js
-import { compare } from './src/index.js'
+import { compare } from './dist/index.js'
 const current = 'CREATE TABLE dbo.Customer (Name varchar(100) NULL)'
 const target = 'CREATE TABLE dbo.Customer (Name varchar(200) NULL)'
 const result = compare(current, target, { collation: 'Latin1_General_100_BIN2' })
@@ -40,8 +42,17 @@ All DDL processing happens in a local module worker. No database connection, upl
 
 ## Development and deployment
 
-Use Node 22+ (tested locally with 24.24.0). Run `npm run check`, `npm test`, `npm run build`, then `python -m http.server 8123 --bind 127.0.0.1 --directory dist`. Open http://127.0.0.1:8123/ while offline. ES modules require HTTP serving.
+Use Node 22+ (tested with 24.24.0). TypeScript 5.9.3 is the only development dependency.
 
-Run `bash scripts/integration.sh 2019` or `bash scripts/integration.sh 2022` only on a disposable Docker test host after accepting the SQL Server Developer license. Each command creates its own isolated synthetic instance without publishing a port. CI also runs TypeScript checks on the core and Playwright in Chrome. See [verification](docs/verification.md) and [progress](PROGRESS.md).
+```sh
+npm ci
+npm run check
+npm test
+python -m http.server 8123 --bind 127.0.0.1 --directory dist
+```
 
-Publish the tested src tree (the same bytes copied to dist) at the root of gh-pages with .nojekyll. Run the published browser smoke workflow after deployment. The project page is a preview. The organization card links to the preview and coverage. Keep the preview label until the V1 gates pass. For future adapters see [ADR 001](docs/architecture.md). Apache-2.0.
+Open http://127.0.0.1:8123/ locally. After building, the app works offline over HTTP. `npm test` builds first, checks the generated declarations and runs the Node suites on the compiled modules. Use `npm run build` to refresh `dist/` after edits. The source entry point is `src/index.ts`. Keep relative import specifiers ending in `.js` for browsers and Node.
+
+Run `bash scripts/integration.sh 2019` or `bash scripts/integration.sh 2022` only on a disposable Docker test host after accepting the SQL Server Developer license. Each command creates its own isolated synthetic instance without publishing a port. CI also runs strict type checks across all application sources and a separate Web Worker check and Playwright in Chrome. See [verification](docs/verification.md) and [progress](PROGRESS.md).
+
+Publish the tested HTML, CSS, SVG and JavaScript files from `dist/` at the root of `gh-pages` with `.nojekyll`. Keep the directory structure. The browser does not need declaration files. Run the published browser smoke workflow after deployment. The project page is a preview. The organization card links to the preview and coverage. Keep the preview label until the V1 gates pass. For future adapters see [ADR 001](docs/architecture.md). Apache-2.0.

@@ -1,27 +1,26 @@
+import type {DatabaseDialect, EngineOptions, Result, SchemaObject, Snapshot, Comparison, Side, Scripts} from './model.js'
 import { order } from './graph.js'
 
-/** @param {import('./model.js').DatabaseDialect[]} adapters */
-export function createEngine(adapters) {
+export function createEngine<O extends EngineOptions,T extends SchemaObject,C>(adapters:DatabaseDialect<O,T,C>[]) {
   const registry = new Map(adapters.map(a => [a.id,a]))
   if (!adapters.length || registry.size !== adapters.length) throw Error('Invalid dialect registry')
-  /** @param {string} current @param {string} target @param {Record<string,any>} options @param {AbortSignal} [signal] */
-  function compare(current, target, options = {}, signal) {
+  function compare(current:string, target:string, options:Partial<O> = {}, signal?:AbortSignal):Result<O,T,C> {
     const a = registry.get(options.dialect ?? adapters[0].id)
     if (!a) throw Error('Unknown dialect')
     const config = {...a.defaults,...options}
-    const read = (text,side) => {
+    const read = (text:string,side:Side) => {
       signal?.throwIfAborted()
       return a.normalize(a.parse(text,side,config),config)
     }
     const pair = {current:read(current,'current'), target:read(target,'target')}
     const diagnostics = [...pair.current.diagnostics,...pair.target.diagnostics,...a.validate(pair,config)]
     const included = a.scope(pair,config)
-    const index = snapshot => new Map(snapshot.objects.filter(included).map(o => [a.key(o.identity??o.path,config),o]))
+    const index = (snapshot:Snapshot<T,C>) => new Map(snapshot.objects.filter(included).map(o => [a.key(o.identity??o.path,config),o]))
     const left = index(pair.current), right = index(pair.target)
     const diff = [...new Set([...left.keys(),...right.keys()])].sort().map(id => {
       signal?.throwIfAborted()
       const before = left.get(id) ?? null, after = right.get(id) ?? null
-      const change = before && after ? a.compare(before,after,config)
+      const change:Comparison = before && after ? a.compare(before,after,config)
         : {status:after ? 'added' : 'removed',changes:[]}
       return {id,before,after,...change}
     })
@@ -39,7 +38,7 @@ export function createEngine(adapters) {
     if(incomplete)for(const s of steps)s.blockers.push('INCOMPLETE_COMPARISON')
     const blocked = incomplete || steps.some(s => s.blockers.length > 0)
     signal?.throwIfAborted()
-    const sql = incomplete ? {} : a.render(steps,pair,config)
+    const sql:Partial<Scripts> = incomplete ? {} : a.render(steps,pair,config)
     return {dialect:a.id,config,diff,steps,diagnostics,incomplete,blocked,
       contexts:{current:pair.current.context,target:pair.target.context},
       preflight:sql.preflight || '', verify:sql.verify || '',

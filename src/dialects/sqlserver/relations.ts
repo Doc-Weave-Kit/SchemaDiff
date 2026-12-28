@@ -1,11 +1,13 @@
+import type {SqlObject,Expression,Snapshot,Pair,Config} from './model.js'
+import type {Group,TableGroup,Columns,Quote,Names,Extra,Equal,RowIndex} from './recipes.js'
 import {canonical} from '../../core/model.js'
 import {secondary,predicates} from './secondary.js'
 
 const integer=/^(0|[1-9][0-9]{0,8})$/
-const isInt=(cols,k)=>['int','bigint'].includes(cols.get(k)?.type.name)
-const isIndex=x=>['IX','PK','UQ'].includes(x.kind)
-const nameOf=(x,q)=>x.name?'CONSTRAINT '+q(x.name)+' ':''
-function scalar(tokens,cols,q){
+const isInt=(cols:Columns,k:string)=>['int','bigint'].includes(cols.get(k)?.type.name??'')
+const isIndex=(x:Extra):x is Extra & RowIndex=>['IX','PK','UQ'].includes(x.kind)
+const nameOf=(x:{name?:string|null},q:Quote)=>x.name?'CONSTRAINT '+q(x.name)+' ':''
+function scalar(tokens:Expression|undefined,cols:Columns,q:Quote){
   if(tokens?.length!==3)return null
   const [[k,col],[sym,op],[type,value]]=tokens
   if(k!=='id'||!isInt(cols,col)||sym!=='symbol'||!['<','>','>=','<=','=','<>'].includes(op)||
@@ -13,40 +15,42 @@ function scalar(tokens,cols,q){
   const sql=q(col)+op+'('+value+')'
   return {col,sql,expected:'('+sql+')'}
 }
-function object(x,cols,scope,{quote:q,safe}){
+function object(x:SqlObject,cols:Columns,scope:Map<string,TableGroup>,{quote:q,safe}:Names):Extra|null{
   const n=x.native,name=x.kind==='index'?x.path[3]:n.name
   if((name!==null&&!safe(name))||n.disabled||n.replication||n.trusted===false)return null
   const base={id:JSON.stringify(x.path),name,shape:canonical(n),refs:x.refs}
   if(n.kind==='CHECK'){
     const parsed=scalar(n.expression,cols,q)
     if(!parsed||!name)return null
-    return {...base,kind:'CK',...parsed,
+    return {...base,kind:'CK',name,...parsed,
       ddl:t=>'ALTER TABLE '+t+' WITH CHECK ADD '+nameOf(base,q)+'CHECK ('+parsed.sql+');',
       check:t=>"IF EXISTS (SELECT 1 FROM "+t+" WHERE NOT ("+parsed.sql+")) THROW 51016, 'CHECK violation in "+t+"', 1;"}
   }
   if(n.kind==='FK'){
+    if(!n.reference||!n.columns||!n.remote)return null
     const parent=scope.get(n.reference[1]),local=n.columns,remote=n.remote
     if(!parent||!name||n.reference[0]!=='dbo'||n.delete!=='NO ACTION'||n.update!=='NO ACTION'||
       !local.length||local.length>8||new Set(local).size!==local.length||new Set(remote).size!==remote.length||
-      local.some((k,i)=>!isInt(cols,k)||cols.get(k).type.name!==parent.columns.get(remote[i])?.type.name))return null
+      local.some((k,i)=>!isInt(cols,k)||cols.get(k)!.type.name!==parent.columns.get(remote[i])?.type.name))return null
     const join=local.map((k,i)=>'c.'+q(k)+'=p.'+q(remote[i])).join(' AND ')
     const valid=local.map(k=>'c.'+q(k)+' IS NOT NULL').join(' AND ')
-    return {...base,kind:'FK',local,remote,parent:parent.table,
+    return {...base,kind:'FK',name,local,remote,parent:parent.table,
       ddl:t=>'ALTER TABLE '+t+' WITH CHECK ADD '+nameOf(base,q)+'FOREIGN KEY ('+local.map(q).join(', ')+') REFERENCES '+parent.table+' ('+remote.map(q).join(', ')+');',
       check:t=>"IF EXISTS (SELECT 1 FROM "+t+" c WHERE "+valid+" AND NOT EXISTS (SELECT 1 FROM "+parent.table+" p WHERE "+join+")) THROW 51017, 'Orphan data in "+t+"', 1;"}
   }
   if(n.kind==='DEFAULT'&&!name){
-    const value=n.expression?.[0]?.[1]
+    if(!n.expression||!n.column)return null
+    const column=n.column,value=n.expression[0]?.[1]
     if(n.expression.length!==1||n.expression[0][0]!=='number'||!integer.test(value)||!isInt(cols,n.column))return null
-    return {...base,kind:'D',column:n.column,value,
-      ddl:t=>'ALTER TABLE '+t+' ADD DEFAULT ('+value+') FOR '+q(n.column)+';'}
+    return {...base,kind:'D',name:null,column,value,
+      ddl:t=>'ALTER TABLE '+t+' ADD DEFAULT ('+value+') FOR '+q(column)+';'}
   }
   const simple=secondary(x,cols,safe,q)
   if(!simple)return null
   return {...base,...simple}
 }
 
-function groupObjects(snapshot,group,scope,util,columns){
+function groupObjects(snapshot:Snapshot,group:TableGroup,scope:Map<string,TableGroup>,util:Names,columns:Columns){
   const out=[]
   for(const x of snapshot.objects){
     if(!['constraint','index'].includes(x.kind)||x.path[1]!==group.name)continue
@@ -60,31 +64,34 @@ function groupObjects(snapshot,group,scope,util,columns){
 // Plan only transitions whose intermediate states can be verified in full.
 // Incoming FKs are admitted by exact parent, owner and name, and the child's
 // predicate verifies mapping, referenced key and enforcement status.
-export function attach(groups,pair,o,util){
+export function attach(groups:TableGroup[],pair:Pair,o:Config,util:Names){
   const scope=new Map(groups.map(g=>[g.name,g]))
   for(const g of groups){
-    g.before=groupObjects(pair.current,g,scope,util,g.old||new Map())
-    g.after=groupObjects(pair.target,g,scope,util,g.columns)
+    const before=groupObjects(pair.current,g,scope,util,g.old||new Map())
+    const after=groupObjects(pair.target,g,scope,util,g.columns)
     g.incoming=[]
-    if(!g.before||!g.after)return false
+    if(!before||!after)return false
+    g.before=before
+    g.after=after
     if(g.ops.some(op=>op.kind==='ADD'&&!op.n.nullable)){
       const [d]=g.after
       if(!o.backfill||groups.length!==1||g.ops.length!==1||g.before.length||g.after.length!==1||
         d.kind!=='D'||!d.name||d.column!==g.ops[0].k)return false
-      g.backfill=d
+      g.backfill={...d,name:d.name}
     }else if(g.ops.length && g.after.some(x=>!g.before.some(y=>x.id===y.id)))return false
     if(!g.old && g.after.length)return false
   }
   for(const g of groups){
     for(const fk of g.after.filter(x=>x.kind==='FK')){
       const parent=groups.find(p=>p.table===fk.parent)
-      const key=parent.after.filter(k=>k.unique&&!k.filter&&canonical(k.keys.map(x=>x[0]))===canonical(fk.remote))
+      if(!parent)return false
+      const key=parent.after.filter(isIndex).filter(k=>k.unique&&!k.filter&&canonical(k.keys.map(x=>x[0]))===canonical(fk.remote))
       if(key.length!==1||!parent.before.some(k=>k.id===key[0].id&&k.shape===key[0].shape)||
         parent.ops.length||g.ops.length)return false
       fk.key=key[0].name
       parent.incoming.push({name:fk.name,source:g.table})
     }
-    const removal=[],addition=[]
+    const removal:Extra[]=[],addition:Extra[]=[]
     for(const old of g.before){
       const target=g.after.find(x=>x.id===old.id)
       const touches=g.ops.some(op=>old.refs.some(p=>p[2]==='column'&&p[3]===op.k))
@@ -107,13 +114,17 @@ export function attach(groups,pair,o,util){
     g.addition=addition
   }
   for(const g of groups){
-    for(const x of g.before.filter(x=>x.kind==='FK'))x.key=g.after.find(y=>y.id===x.id).key
+    for(const x of g.before.filter(x=>x.kind==='FK')){
+      const next=g.after.find(y=>y.id===x.id)
+      if(next?.kind!=='FK')return false
+      x.key=next.key
+    }
     if(g.incoming.length&&(g.removal.length||g.addition.some(x=>x.kind!=='FK')))return false
   }
   return true
 }
 
-export function relationPredicates(g,extras,eq,literal){
+export function relationPredicates(g:Group,extras:Extra[],eq:Equal,literal:Quote){
   const indexes=extras.filter(isIndex)
   const checks=[
     '(SELECT COUNT(*) FROM sys.indexes WHERE object_id=t.object_id AND index_id<>0)='+indexes.length,
@@ -134,7 +145,7 @@ export function relationPredicates(g,extras,eq,literal){
       checks.push(`EXISTS (SELECT 1 FROM sys.foreign_keys fk JOIN sys.indexes ki
         ON ki.object_id=fk.referenced_object_id AND ki.index_id=fk.key_index_id
         WHERE fk.parent_object_id=t.object_id AND fk.referenced_object_id=OBJECT_ID(${literal(x.parent)},N'U')
-        AND ${eq('fk.name',x.name)} AND ${eq('ki.name',x.key)} AND fk.is_system_named=0
+        AND ${eq('fk.name',x.name)} AND ${eq('ki.name',x.key!)} AND fk.is_system_named=0
         AND fk.is_not_trusted=0 AND fk.is_disabled=0 AND fk.is_not_for_replication=0
         AND fk.delete_referential_action=0 AND fk.update_referential_action=0
         AND (SELECT COUNT(*) FROM sys.foreign_key_columns WHERE constraint_object_id=fk.object_id)=${x.local.length}

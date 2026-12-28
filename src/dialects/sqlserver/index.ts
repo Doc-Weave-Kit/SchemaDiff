@@ -1,3 +1,4 @@
+import type {Dialect} from './model.js'
 import {riskNote} from './dependencies.js'
 import {reviewMappings} from './review.js'
 import {parse,key} from './parser.js'
@@ -7,7 +8,7 @@ import {recipe,scripts} from './catalog.js'
 
 const readOnly={recognized:true,comparable:true,migratable:false,liveVerified:false}
 const heap={...readOnly,migratable:true,liveVerified:true}
-export const SQLServerDialect={
+export const SQLServerDialect:Dialect={
   id:'sqlserver',displayName:'SQL Server',versions:[2019,2022],
   defaults:{schema:'dbo',names:'exact',version:2022,database:'',collation:'',rerun:true,full:false,
     strictOrder:false,completeColumns:false,completeIndexes:false,completeConstraints:false},
@@ -44,10 +45,11 @@ export const SQLServerDialect={
       const review=groups[0].review
       if(review?.kind.startsWith('rename-')){
         const mapped=steps.find(s=>s.rename)
-        if(!mapped)return steps
+        if(!mapped?.rename)return steps
         const mapping=mapped.rename
         const before=pair.current.objects.find(x=>key(x.path,o)===mapping.from)
         const after=pair.target.objects.find(x=>key(x.path,o)===mapping.to)
+        if(!before||!after)return steps
         return [{...mapped,before,after,feature:'review-rename',risk:'locking',
           impact:['Verify all external references before renaming.','重命名前核实所有外部引用。'],
           depends:[],blockers:[],precondition:'OLD',postcondition:'TARGET',groupActions:[review.kind]}]
@@ -57,7 +59,7 @@ export const SQLServerDialect={
         if(drop)return [{...drop,depends:[],blockers:drop.blockers.filter(x=>x!=='DEPENDENCIES'),groupActions:['DROP EMPTY TABLE']}]
       }
       for(const s of steps){
-        const g=groups.find(x=>x.name===(s.after||s.before).path[1])
+        const g=groups.find(x=>x.name===(s.after||s.before)!.path[1])
         if(g?.backfill){
           s.blockers=s.blockers.filter(x=>x!=='BACKFILL_REVIEW')
           s.groupActions=['ADD '+g.backfill.column+' WITH VALUES '+g.backfill.value]

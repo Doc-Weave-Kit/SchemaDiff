@@ -7,7 +7,7 @@ import {reviewedCases} from './reviewed.js'
 import {precision} from './precision.js'
 import {filtered} from './filtered.js'
 import {contention} from './concurrency.js'
-import {compare} from '../../src/index.js'
+import {compare} from '../../dist/index.js'
 import {settings} from './probe.js'
 const version=Number(process.argv[2])
 assert.ok([2019,2022].includes(version))

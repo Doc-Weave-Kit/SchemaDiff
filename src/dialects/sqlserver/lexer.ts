@@ -1,9 +1,11 @@
-export function fail(token, message, code='UNSUPPORTED_SYNTAX') {
+import type {Token} from './model.js'
+import type {Side} from '../../core/model.js'
+export function fail(token:Pick<Token,'span'>|undefined, message:string, code='UNSUPPORTED_SYNTAX'):never {
   throw Object.assign(new Error(message),{token,code})
 }
 
-export function lex(source,side='current') {
-  const tokens=[]
+export function lex(source:string,side:Side='current'):Token[] {
+  const tokens:Token[]=[]
   let i=0,line=1,column=1
   const position=()=>({side,line,column,offset:i,end:i})
   const advance=()=>{
@@ -18,7 +20,7 @@ export function lex(source,side='current') {
   if (source.length>4000000) fail({span:position()},'Input exceeds 4M characters','LIMIT')
   while(i<source.length) {
     const span=position(), c=source[i], next=source[i+1]
-    const error=(message,code)=>fail({span},message,code)
+    const error=(message:string,code?:string)=>fail({span},message,code)
     if (/\s/.test(c)) { advance(); continue }
     if (c==='-' && next==='-') {
       while (i<source.length && !/[\r\n]/.test(source[i])) advance()
@@ -36,7 +38,7 @@ export function lex(source,side='current') {
       if(depth) error('Unclosed comment')
       continue
     }
-    let kind='symbol',value=c
+    let kind:Token['kind']='symbol',value=c
     const national=(c==='N'||c==='n') && next==="'"
     if (national || c==="'" || c==='[' || c==='"') {
       if(national) advance()
@@ -70,9 +72,9 @@ export function lex(source,side='current') {
   return tokens
 }
 
-export function statements(tokens) {
-  const result=[]
-  let part=[],depth=0
+export function statements(tokens:Token[]) {
+  const result:Token[][]=[]
+  let part:Token[]= [],depth=0
   const flush=()=>{ if(part.length) result.push(part); part=[] }
   const starts=['CREATE','ALTER','DROP','USE','SELECT','PRINT','EXEC','EXECUTE','IF','TRUNCATE','DECLARE','INSERT','MERGE']
   for(const [i,t] of tokens.entries()) {
@@ -82,8 +84,8 @@ export function statements(tokens) {
       flush(); continue
     }
     if (!depth && k===';') {flush(); continue}
-    if (!depth && (starts.includes(k) || k==='SET' && /^(ANSI_|QUOTED_|ARITH|CONCAT_|NUMERIC_)/.test(next?.kw)
-        || ['DELETE','UPDATE'].includes(k) && prev?.kw!=='ON' && part[0]?.kw!=='MERGE')) {
+    if (!depth && (starts.includes(k??'') || k==='SET' && /^(ANSI_|QUOTED_|ARITH|CONCAT_|NUMERIC_)/.test(next?.kw??'')
+        || ['DELETE','UPDATE'].includes(k??'') && prev?.kw!=='ON' && part[0]?.kw!=='MERGE')) {
       const transition=part[0]?.kw==='ALTER' && (k==='DROP'||k==='ALTER') && part[1]?.kw==='TABLE' && part.length>=3 && next?.kw!=='TABLE' && next?.kw!=='INDEX'
       if (!transition) flush()
     }

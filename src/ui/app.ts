@@ -1,15 +1,35 @@
+import type {Config,Options,Result,Difference,Status,Span} from '../index.js'
+import type {Translation} from '../core/model.js'
+import type {Request,Response} from './worker.js'
 import {examples} from './examples.js'
-const $=id=>document.getElementById(id)
-const el=(tag,text='',cls='')=>{const x=document.createElement(tag);x.textContent=text;x.className=cls;return x}
-const button=(label,fn,cls='')=>{const b=el('button',label,cls);b.type='button';b.onclick=fn;return b}
+type Tab = 'diff'|'plan'|'report'|'migration'|'preflight'|'verify'
+type Filter = Status|'blocked'
+type Flag = {[K in keyof Config]-?:NonNullable<Config[K]> extends boolean ? K : never}[keyof Config]
+function $(id:'options'):HTMLFormElement
+function $(id:'copy'|'download'):HTMLButtonElement
+function $(id:'current'|'target'):HTMLTextAreaElement
+function $(id:'examples'):HTMLSelectElement
+function $(id:string):HTMLElement
+function $(id:string){
+  const node=document.getElementById(id)
+  if(!node)throw Error('Missing element '+id)
+  return node
+}
+const el=<K extends keyof HTMLElementTagNameMap>(tag:K,text='',cls='')=>{const x=document.createElement(tag);x.textContent=text;x.className=cls;return x}
+const button=(label:string,fn:()=>void,cls='')=>{const b=el('button',label,cls);b.type='button';b.onclick=fn;return b}
 const root=document.documentElement
-function preference(key,value){
+function preference(key:string,value?:string){
   try{if(value)localStorage.setItem('dwk-'+key,value);return localStorage.getItem('dwk-'+key)}catch{return null}
 }
-let zh=preference('lang')==='zh-CN',worker,result,tab='diff',filter='',output='',timer
-const tr=(en,cn)=>zh?cn:en
+let zh=preference('lang')==='zh-CN',worker:Worker|null,result:Result|null
+let tab:Tab='diff',filter:Filter|''='',output='',timer:number
+const tr=(en:string,cn:string)=>zh?cn:en
 const form=$('options')
-const fields=form.elements
+function field(name:string){
+  const control=form.elements.namedItem(name)
+  if(!(control instanceof HTMLInputElement))throw Error('Missing input '+name)
+  return control
+}
 const riskFlags={
   backfill:['Fill existing rows with the reviewed integer default','用已复核的整数默认值填充现有行'],
   columnstore:['Allow aligned columnstore creation','允许在原分区布局上创建列存储索引'],
@@ -19,7 +39,7 @@ const riskFlags={
   dropIndex:['Allow reviewed index drops','允许删除已审查的索引'],dropConstraint:['Allow reviewed constraint drops','允许删除已审查的约束'],
   dependencies:['Allow dependency replacement','允许重建已审查的依赖'],
   rebuild:['Review table rebuilds','审查重建表']
-}
+} satisfies Partial<Record<Flag,Translation>>
 const labels={...riskFlags,
   matchConstraints:['Match constraints by definition','按定义匹配约束'],
   matchIndexes:['Match indexes by definition','按定义匹配索引'],
@@ -28,13 +48,13 @@ const labels={...riskFlags,
   completeIndexes:['All indexes exported','已导出所有索引'],strictOrder:['Compare column order','比较列顺序'],
   mapDatabases:['Map export databases to one scope','确认不同库名映射到同一范围'],rerun:['Allow reruns','允许重复运行'],
   confirmDatabase:['I verified the deployment database','已确认部署数据库'],maintenance:['Isolated maintenance window confirmed','已确认独占维护窗口']
-}
+} satisfies Partial<Record<Flag,Translation>>
 for(const [name,[en,cn]] of Object.entries(labels)){
   const label=el('label'),box=el('input'),span=el('span',en)
   box.type='checkbox';box.name=name;box.defaultChecked=name==='rerun'
   span.dataset.zh=cn;label.append(box,span);$(name in riskFlags?'riskFlags':'flags').append(label)
 }
-const areas=[]
+const areas:HTMLTextAreaElement[]=[]
 for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'],['target','Target schema','目标结构','DEV']]){
   const panel=el('section','','panel'),head=el('div','','row headings'),title=el('h2',en,'grow')
   const tools=el('div','','tools'),editor=el('div','','editor'),gutter=el('div','','gutter')
@@ -46,7 +66,7 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
   const load=button('Import',()=>file.click()),clear=button('Clear',()=>set(area,''))
   load.dataset.zh='导入';clear.dataset.zh='清空'
   file.onchange=async()=>{
-    const f=file.files[0];file.value=''
+    const f=file.files?.[0];file.value=''
     if(!f)return
     if(f.size>8000000)return alert(tr('File too large','文件过大'))
     try{
@@ -62,32 +82,33 @@ for(const [id,en,cn,badge] of [['current','Current schema','当前结构','PROD'
     gutter.scrollTop=area.scrollTop%23
   }
   area.oninput=()=>{
-    for(const k of [...Object.keys(riskFlags),'convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])fields[k].checked=false
+    for(const k of [...Object.keys(riskFlags),'convert','confirmDatabase','maintenance','completeColumns','completeConstraints','completeIndexes','mapDatabases'])field(k).checked=false
     invalidate();lines()
   };area.onscroll=lines;lines()
   gutter.setAttribute('aria-hidden','true')
   tools.append(load,clear,file);head.append(title,el('span',badge,'badge'),tools)
   editor.append(gutter,area);panel.append(head,editor);$('editors').append(panel);areas.push(area)
 }
-function set(a,text){a.value=text;a.scrollTop=0;a.oninput()}
+function set(a:HTMLTextAreaElement,text:string){a.value=text;a.scrollTop=0;a.dispatchEvent(new Event('input'))}
 function cancel(){worker?.terminate();worker=null;clearTimeout(timer)}
 function invalidate(){cancel();result=null;filter='';tab='diff';render()}
 form.oninput=e=>{
+  if(!(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement))return
   if(e.target.name==='renames'){
-    fields.allowRename.checked=false
-    fields.referencesReviewed.checked=false
+    field('allowRename').checked=false
+    field('referencesReviewed').checked=false
   }
-  if(['database','schema','schemas','version','collation','scope','names'].includes(e.target.name))fields.confirmDatabase.checked=false
+  if(['database','schema','schemas','version','collation','scope','names'].includes(e.target.name))field('confirmDatabase').checked=false
   invalidate()
 }
 $('settings').onclick=()=>{
   $('advanced').hidden=!$('advanced').hidden
   $('settings').setAttribute('aria-expanded',String(!$('advanced').hidden))
 }
-$('examples').onchange=e=>{
-  const pair=examples[e.target.value];e.target.value=''
+$('examples').onchange=()=>{
+  const select=$('examples'),pair=examples[select.value];select.value=''
   if(!pair||areas.some(a=>a.value)&&!confirm(tr('Replace both editors and reset settings?','替换两个编辑器并重置设置？')))return
-  form.reset();fields.collation.value='Latin1_General_100_BIN2'
+  form.reset();field('collation').value='Latin1_General_100_BIN2'
   areas.forEach((a,i)=>set(a,pair[i]));form.requestSubmit()
 }
 $('reset').onclick=()=>{
@@ -97,37 +118,43 @@ $('reset').onclick=()=>{
 form.onsubmit=e=>{
   e.preventDefault()
   invalidate()
-  const options=Object.fromEntries(new FormData(form))
-  for(const k of Object.keys(labels))options[k]=fields[k].checked
-  options.version=Number(options.version);options.full=options.scope==='full'
-  options.schemas=options.schemas.split(',').map(s=>s.trim()).filter(Boolean)
-  const fail=msg=>{invalidate();$('status').textContent=msg}
+  const data=new FormData(form)
+  const version=Number(data.get('version')),names=data.get('names'),scope=data.get('scope')
+  if((version!==2019&&version!==2022)||(names!=='exact'&&names!=='ascii-ci')||
+     (scope!=='partial'&&scope!=='full'))return
+  const options:Options & {scope:string}={
+    version,scope,database:field('database').value,collation:field('collation').value,
+    schema:field('schema').value,schemas:field('schemas').value.split(',').map(s=>s.trim()).filter(Boolean),
+    names,renames:field('renames').value,full:scope==='full'
+  }
+  for(const k of Object.keys(labels) as Flag[])options[k]=field(k).checked
+  const fail=(msg:string)=>{invalidate();$('status').textContent=msg}
   const job=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
   worker=job
   worker.onerror=()=>worker===job&&fail(tr('Worker error','工作线程异常'))
-  worker.onmessage=({data})=>{
+  worker.onmessage=({data}:MessageEvent<Response>)=>{
     if(worker!==job)return
-    if(data.error)return fail(data.error)
+    if('error' in data)return fail(data.error)
     cancel();result=data.result;render()
   }
   timer=setTimeout(()=>fail(tr('Comparison timed out','比较超时')),20000)
-  worker.postMessage({current:areas[0].value,target:areas[1].value,options})
+  worker.postMessage({current:areas[0].value,target:areas[1].value,options} satisfies Request)
   $('status').textContent=tr('Comparing…','比较中…')
 }
 document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();form.requestSubmit()}
   if(e.key==='Escape'&&worker)invalidate()
 })
-const tabs={diff:['Differences','差异'],migration:['Migration SQL','迁移 SQL'],preflight:['Preflight','预检查'],verify:['Verify','验证'],plan:['Plan','计划'],report:['JSON','JSON']}
-const states={added:['Added','新增'],modified:['Modified','修改'],removed:['Removed','移除'],unchanged:['Unchanged','未变化'],unknown:['Unknown','未知'],blocked:['Blocked','已阻止']}
-function jump(span){
+const tabs:Record<Tab,Translation>={diff:['Differences','差异'],migration:['Migration SQL','迁移 SQL'],preflight:['Preflight','预检查'],verify:['Verify','验证'],plan:['Plan','计划'],report:['JSON','JSON']}
+const states:Record<Filter,Translation>={added:['Added','新增'],modified:['Modified','修改'],removed:['Removed','移除'],unchanged:['Unchanged','未变化'],unknown:['Unknown','未知'],blocked:['Blocked','已阻止']}
+function jump(span?:Span){
   if(!span)return
   const area=$(span.side)
   area.focus();area.setSelectionRange(span.offset,span.end);area.scrollTop=Math.max(0,(span.line-3)*23)
 }
 function render(){
   for(const id of ['summary','out','notices','tabs'])$(id).replaceChildren()
-  for(const [key,name] of Object.entries(tabs))$('tabs').append(button(tr(...name),()=>{tab=key;render()},tab===key?'active':''))
+  for(const key of Object.keys(tabs) as Tab[])$('tabs').append(button(tr(...tabs[key]),()=>{tab=key;render()},tab===key?'active':''))
   output=''
   $('copy').disabled=$('download').disabled=true
   const out=$('out'),status=$('status')
@@ -146,24 +173,24 @@ function render(){
   }
   const steps=new Map(r.steps.map(s=>[s.id,s]))
   const counts={added:0,modified:0,removed:0,unchanged:0,unknown:0,blocked:0}
-  const blocked=d=>steps.get(d.id)?.blockers.length>0
+  const blocked=(d:Difference)=>!!steps.get(d.id)?.blockers.length
   for(const d of r.diff){counts[d.status]++;if(blocked(d))counts.blocked++}
-  for(const [key,v] of Object.entries(states))$('summary').append(button(tr(...v)+' '+counts[key],()=>{
+  for(const key of Object.keys(states) as Filter[])$('summary').append(button(tr(...states[key])+' '+counts[key],()=>{
     filter=filter===key?'':key;tab='diff';render()
   },filter===key?'active':key))
   if(tab==='diff'||tab==='plan'){
-    const groups=new Map()
+    const groups=new Map<string,HTMLDetailsElement>()
     const rows=tab==='diff'?r.diff.filter(d=>!filter||(filter==='blocked'?blocked(d):d.status===filter)):r.steps
     for(const d of rows.slice(0,500)){
-      const x=d.after||d.before,p=x.path,group=p.slice(0,2).join('.'),s=steps.get(d.id)
+      const x=(d.after||d.before)!,p=x.path,group=p.slice(0,2).join('.'),s=steps.get(d.id)
       if(!groups.has(group)){
         const section=el('details');section.open=groups.size<4
         section.append(el('summary',group));groups.set(group,section);out.append(section)
       }
       const item=el('div','','item')
-      if(d.status)item.append(el('span',tr(...states[d.status]),d.status))
+      if('status' in d)item.append(el('span',tr(...states[d.status]),d.status))
       item.append(el('b',x.kind+' '+(p[2]==='anonymous'?x.native.kind:p[3]||'')))
-      for(const change of d.changes||[])item.append(el('div',change.property+'   '+JSON.stringify(change.old)+' → '+JSON.stringify(change.new)))
+      for(const change of 'changes' in d?d.changes:[])item.append(el('div',change.property+'   '+JSON.stringify(change.old)+' → '+JSON.stringify(change.new)))
       if(s){
         item.append(el('p',[s.feature,s.risk,...s.blockers].join(' · '),s.blockers.length?'warning':''))
         if(s.rename)item.append(el('p',s.rename.source.join('.')+' → '+s.rename.destination.join('.')+' · '+tr('Known references','已知引用')+' '+s.rename.refs.length))
@@ -175,7 +202,7 @@ function render(){
           if(x.refs.length)item.append(el('p',tr('References','依赖')+' '+x.refs.map(ref=>ref.join('.')).join(', ')))
         }
       }
-      groups.get(group).append(item)
+      groups.get(group)!.append(item)
     }
     if(rows.length>500)out.append(el('p',tr('First 500 rows shown. Export JSON for all rows.','显示前 500 项，完整数据见 JSON。')))
     if(!rows.length)out.append(el('p',tr('No matching operations','没有匹配的操作')))
@@ -200,8 +227,8 @@ $('download').onclick=()=>{
 function language(){
   root.lang=zh?'zh-CN':'en';$('lang').textContent=tr('中文','English')
   $('theme').setAttribute('aria-label',tr('Toggle theme','切换主题'))
-  for(const e of document.querySelectorAll('[data-zh]')){
-    e.dataset.en??=e.textContent;e.textContent=tr(e.dataset.en,e.dataset.zh)
+  for(const e of document.querySelectorAll<HTMLElement>('[data-zh]')){
+    e.dataset.en??=e.textContent??'';e.textContent=tr(e.dataset.en,e.dataset.zh!)
   }
   render()
 }

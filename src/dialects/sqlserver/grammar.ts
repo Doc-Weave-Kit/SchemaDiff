@@ -1,15 +1,19 @@
+import type {Key,Token,ParseOptions,SqlType,Expression} from './model.js'
 import {fail} from './lexer.js'
 import {UNKNOWN, stable} from '../../core/model.js'
 
 export class Cursor {
-  constructor(tokens,options) { this.t=tokens; this.i=0; this.options=options }
+  readonly t:Token[]
+  readonly options:ParseOptions
+  i=0
+  constructor(tokens:Token[],options:ParseOptions={schema:'dbo'}) { this.t=tokens; this.options=options }
   get here(){return this.t[this.i]}
   get kw(){return this.here?.kw}
   get done(){return this.i>=this.t.length}
-  error(msg,code){fail(this.here||this.t.at(-1),msg,code)}
+  error(msg:string,code?:string):never{fail(this.here||this.t.at(-1),msg,code)}
   take(){if(this.done) this.error('Unexpected statement end'); return this.t[this.i++]}
-  eat(k){if(this.kw!==k)return false; this.i++;return true}
-  need(k){if(!this.eat(k))this.error('Expected '+k)}
+  eat(k:string){if(this.kw!==k)return false; this.i++;return true}
+  need(k:string){if(!this.eat(k))this.error('Expected '+k)}
   end(){if(!this.done)this.error('Unrecognized clause '+this.here.raw.slice(0,60))}
   name(){
     const t=this.take()
@@ -55,8 +59,11 @@ export class Cursor {
     }
     return items
   }
-  names(keys=false){
-    return this.list().map(c=>{
+  names(keys:true):Key[]
+  names(keys?:false):string[]
+  names(keys:boolean):(string[]|Key[])
+  names(keys=false):(string|Key)[]{
+    return this.list().map((c):string|Key=>{
       const name=c.name()
       const direction=keys && c.eat('DESC')?'DESC':'ASC'
       if(keys && direction==='ASC')c.eat('ASC')
@@ -64,9 +71,9 @@ export class Cursor {
       return keys?[name,direction]:name
     })
   }
-  expression(stops=[]){
+  expression(stops:string[]=[]){
     const start=this.i
-    while(!this.done && !stops.includes(this.kw)){
+    while(!this.done && !stops.includes(this.kw??'')){
       if(this.kw==='(')this.group()
       else this.take()
     }
@@ -76,7 +83,7 @@ export class Cursor {
 }
 
 // Token tuples prevent quoted names, string contents and operators from colliding.
-export function expression(tokens){
+export function expression(tokens:Token[]):Expression{
   while(tokens[0]?.kw==='('){
     const c=new Cursor(tokens),inner=c.group()
     if(!c.done)break
@@ -84,17 +91,17 @@ export function expression(tokens){
   }
   if(!tokens.length)fail(tokens[0],'Empty expression')
   return tokens.map(t=>{
-    if (t.kind==='word' && ['NULL','IS','AND','OR','NOT','IN','LIKE','BETWEEN','GETDATE','NEWID'].includes(t.kw))return ['keyword',t.kw]
+    if (t.kind==='word' && ['NULL','IS','AND','OR','NOT','IN','LIKE','BETWEEN','GETDATE','NEWID'].includes(t.kw??''))return ['keyword',t.kw!]
     if (['identifier','word'].includes(t.kind))return ['id',t.value]
     return [t.kind,t.raw]
   })
 }
 
-const aliases={integer:'int',dec:'decimal',numeric:'decimal',timestamp:'rowversion', 'double precision':'float',
+const aliases:Record<string,string>={integer:'int',dec:'decimal',numeric:'decimal',timestamp:'rowversion', 'double precision':'float',
   'character':'char','character varying':'varchar','char varying':'varchar','national character':'nchar',
   'national char':'nchar','national character varying':'nvarchar','national char varying':'nvarchar','binary varying':'varbinary'}
 const simple='bigint int bit tinyint smallint money smallmoney real date datetime smalldatetime rowversion uniqueidentifier xml text ntext image sql_variant hierarchyid geometry geography'.split(' ')
-export function type(c) {
+export function type(c:Cursor):SqlType {
   const declared=c.name()
   let name=declared.toLowerCase()
   if(c.options?.aliases){
@@ -132,43 +139,44 @@ export function type(c) {
     return {name,length:n,bytes:n==='max'?-1:n*(name.startsWith('n')?2:1)}
   }
   if(name==='decimal'){
+    if(a==='max'||b==='max')c.error('Invalid precision or scale')
     if(!(1<=(a??18)&&(a??18)<=38&&(b??0)>=0&&(b??0)<=(a??18)))c.error('Invalid precision or scale')
     return {name,precision:a??18,scale:b??0}
   }
   if(temporal){
-    if(!((a??7)>=0&&(a??7)<=7))c.error('Invalid temporal precision')
+    if(a==='max'||!((a??7)>=0&&(a??7)<=7))c.error('Invalid temporal precision')
     return {name,scale:a??7}
   }
   if(name==='float'){
-    if(!((a??53)>=1&&(a??53)<=53))c.error('Invalid float precision')
+    if(a==='max'||!((a??53)>=1&&(a??53)<=53))c.error('Invalid float precision')
     return {name:a<=24?'real':'float'}
   }
   return {name}
 }
 
-export function storage(c) {
+export function storage(c:Cursor) {
   const space=c.name()
   const partition=c.kw==='('?c.names():[]
   if(partition.length>1)c.error('A partition scheme accepts one column')
   return {space,partition}
 }
-export function options(c) {
-  const opts=new Map()
+export function options(c:Cursor) {
+  const opts=new Map<string,string>()
   for(const part of c.list()){
     const key=part.name().toUpperCase()
     part.need('=')
     if(!['PAD_INDEX','STATISTICS_NORECOMPUTE','IGNORE_DUP_KEY','ALLOW_ROW_LOCKS','ALLOW_PAGE_LOCKS','OPTIMIZE_FOR_SEQUENTIAL_KEY','FILLFACTOR','DATA_COMPRESSION','COMPRESSION_DELAY','SORT_IN_TEMPDB','ONLINE','DROP_EXISTING','MAXDOP','STATISTICS_INCREMENTAL'].includes(key))
       part.error('Unknown index or storage option '+key,'OPTION')
     const value=part.take()
-    if(!['ON','OFF','NONE','ROW','PAGE','COLUMNSTORE','COLUMNSTORE_ARCHIVE'].includes(value.kw) && value.kind!=='number') fail(value,'Invalid option value')
+    if(!['ON','OFF','NONE','ROW','PAGE','COLUMNSTORE','COLUMNSTORE_ARCHIVE'].includes(value.kw??'') && value.kind!=='number') fail(value,'Invalid option value')
     if(key==='DROP_EXISTING' && value.kw!=='OFF')fail(value,'Index replacement needs explicit transition')
     if(['FILLFACTOR','COMPRESSION_DELAY','MAXDOP'].includes(key)){
       const max=key==='FILLFACTOR'?100:key==='MAXDOP'?64:10080
       if(value.kind!=='number'||!/^\d+$/.test(value.raw)||Number(value.raw)>max)fail(value,'Option out of range')
       if(key==='COMPRESSION_DELAY')part.eat('MINUTES')
     }else if(key==='DATA_COMPRESSION'){
-      if(!['NONE','ROW','PAGE','COLUMNSTORE','COLUMNSTORE_ARCHIVE'].includes(value.kw))fail(value,'Invalid compression')
-    }else if(!['ON','OFF'].includes(value.kw))fail(value,'Expected ON or OFF')
+      if(!['NONE','ROW','PAGE','COLUMNSTORE','COLUMNSTORE_ARCHIVE'].includes(value.kw??''))fail(value,'Invalid compression')
+    }else if(!['ON','OFF'].includes(value.kw??''))fail(value,'Expected ON or OFF')
     let suffix=''
     if(key==='DATA_COMPRESSION'&&!part.done){
       part.need('ON');part.need('PARTITIONS')
@@ -187,7 +195,7 @@ export function options(c) {
   }
   return Object.fromEntries([...opts].sort(([a],[b])=>stable(a,b)))
 }
-export function nullability(c) {
+export function nullability(c:Cursor) {
   if(c.eat('NOT')){c.need('NULL');return false}
   if(c.eat('NULL'))return true
   return UNKNOWN

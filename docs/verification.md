@@ -1,6 +1,10 @@
 # Preview verification
 
-## Reproduce the checks
+## Current TypeScript build
+
+Run `npm ci`, `npm run check` and `npm test` on Node 22+ before the resource and browser checks below. The test command builds `dist/` and validates the public declarations. Run `python scripts/verify-assets.py` after publishing the compiled assets. See [progress](../PROGRESS.md) for migration evidence.
+
+## Historical JavaScript preview evidence
 
 Use the source tree at [5c6aeb9](https://github.com/Doc-Weave-Kit/SchemaDiff/tree/5c6aeb901f25f3ea38f2964a3697ef81413c9fe6/src). The same browser files were introduced by [6eeab67](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/6eeab676e2fa679eb7c0b3b7a73aa86477ff5238). Documentation and black-box regression tests can advance independently of this build.
 

@@ -1,16 +1,18 @@
+import type {SqlObject,Key} from './model.js'
+import type {Columns,Safe,Quote,Equal,RowIndex,Default} from './recipes.js'
 // A single typed index or default within a guarded relation group. Keep strict option
 // defaults here so that accepted input, emitted DDL and predicates stay aligned.
-export function secondary(obj,columns,safe,quote){
+export function secondary(obj:SqlObject,columns:Columns,safe:Safe,quote:Quote):RowIndex|Default|null{
   const n=obj.native, name=obj.kind==='index'?obj.path[3]:n.name
   if(!safe(name))return null
   if(n.kind==='DEFAULT'){
-    const [[kind,value]]=n.expression
-    if(!safe(n.column)||!['int','bigint'].includes(columns.get(n.column)?.type.name)||
-      kind!=='number'||n.expression.length!==1||!/^(0|[1-9][0-9]{0,8})$/.test(value))return null
+    const [[kind,value]]=n.expression!
+    if(!safe(n.column)||!['int','bigint'].includes(columns.get(n.column)?.type.name??'')||
+      kind!=='number'||n.expression!.length!==1||!/^(0|[1-9][0-9]{0,8})$/.test(value))return null
     return {kind:'D',name,column:n.column,value,
-      ddl:table=>'ALTER TABLE '+table+' ADD CONSTRAINT '+quote(name)+' DEFAULT ('+value+') FOR '+quote(n.column)+';'}
+      ddl:table=>'ALTER TABLE '+table+' ADD CONSTRAINT '+quote(name)+' DEFAULT ('+value+') FOR '+quote(n.column!)+';'}
   }
-  if(obj.kind!=='index'&&!['PK','UQ'].includes(n.kind))return null
+  if(obj.kind!=='index'&&!['PK','UQ'].includes(n.kind??''))return null
   if(n.clustered||n.columnstore||n.disabled||!n.keys?.length||n.keys.length>8)return null
   if(n.storage&&(n.storage.space!=='PRIMARY'||n.storage.partition.length))return null
   let filter=''
@@ -33,18 +35,20 @@ export function secondary(obj,columns,safe,quote){
   const where=filter?' WHERE '+filter:''
   const withOptions=options.length?' WITH ('+options.join(', ')+')':''
   const unique=!!n.unique||!!n.kind,include=n.include||[]
-  const keys=n.keys.map(([k])=>k),names=[...keys,...include]
+  const indexKeys=n.keys as Key[]
+  const keys=indexKeys.map(([k])=>k),names=[...keys,...include]
   if(new Set(names).size!==names.length||names.some(k=>!safe(k)||!columns.has(k)))return null
-  if(keys.some(k=>!['bigint','int'].includes(columns.get(k).type.name)))return null
-  const keyList=n.keys.map(([k,dir])=>quote(k)+' '+dir).join(', ')
+  if(keys.some(k=>!['bigint','int'].includes(columns.get(k)!.type.name)))return null
+  const keyList=indexKeys.map(([k,dir])=>quote(k)+' '+dir).join(', ')
   const clause=n.kind?'ALTER TABLE # ADD CONSTRAINT '+quote(name)+' '+(n.kind==='PK'?'PRIMARY KEY':'UNIQUE')+' NONCLUSTERED':
     (unique?'CREATE UNIQUE':'CREATE')+' NONCLUSTERED INDEX '+quote(name)+' ON #'
-  return {kind:n.kind||'IX',name,keys:n.keys,include,unique,filter,opts,
+  if(n.kind&&n.kind!=='PK'&&n.kind!=='UQ')return null
+  return {kind:n.kind||'IX',name,keys:indexKeys,include,unique,filter,opts,
     ddl:table=>clause.replace('#',table)+' ('+keyList+')'+(include.length?' INCLUDE ('+include.map(quote).join(', ')+')':'')+where+withOptions+' ON [PRIMARY];',
     check:table=>unique?'IF EXISTS (SELECT 1 FROM '+table+where+' GROUP BY '+keys.map(quote).join(', ')+
       " HAVING COUNT_BIG(*)>1) THROW 51012, 'Duplicate keys in "+table+"', 1;":''}
 }
-export function predicates(extra,eq,literal){
+export function predicates(extra:RowIndex|Default,eq:Equal,literal:Quote){
   const hasIndex=extra && extra.kind!=='D'
   const hasConstraint=extra && extra.kind!=='IX'
   const checks=[]
@@ -56,7 +60,7 @@ export function predicates(extra,eq,literal){
   }
   if(hasIndex){
     const n=extra,opts=n.opts||{}
-    const terms=[...n.keys,...n.include.map(k=>[k,null])].map(([name,dir],i)=>
+    const terms=[...n.keys,...n.include.map(k=>[k,null] as const)].map(([name,dir],i)=>
       `EXISTS (SELECT 1 FROM sys.index_columns ic JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
         WHERE ic.object_id=j.object_id AND ic.index_id=j.index_id AND ${eq('c.name',name)}
         AND ic.key_ordinal=${dir?i+1:0} AND ic.is_included_column=${dir?0:1} AND ic.is_descending_key=${dir==='DESC'?1:0})`)

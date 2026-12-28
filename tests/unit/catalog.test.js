@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {trial,current,target} from '../integration/probe.js'
-import {literal,quote} from '../../src/dialects/sqlserver/catalog.js'
+import {literal,quote} from '../../dist/dialects/sqlserver/catalog.js'
 test('strict typed predicates, no replay, standalone verification',()=>{
   const {migration,preflight,verify}=trial("INSERT INTO Logs VALUES ('payload');"+current,target)
   assert.doesNotMatch(migration,/payload|\bGO\b|\bUSE\b/)
@@ -15,7 +15,7 @@ test('unsafe, destructive and unconfirmed recipes fail closed',()=>{
   assert.equal(trial(target,current),null)
   assert.equal(trial(current,target+'CREATE INDEX ix ON A(id)'),null)
 })
-import {compare} from '../../src/index.js'
+import {compare} from '../../dist/index.js'
 import {settings} from '../integration/probe.js'
 test('public API emits only positively selected live recipe',()=>{
   const r=compare(current,target,settings)
