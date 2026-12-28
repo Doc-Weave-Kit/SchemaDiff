@@ -9,7 +9,7 @@ export function feature(d){
   if(d.status==='removed')return 'drop-'+kind
   if(kind==='column' && a.type && b.type){
     if(['varchar','nvarchar'].includes(a.type.name) && b.type.length>a.type.length &&
-        d.changes.every(x=>['type.bytes','type.length'].includes(x.property)))return 'expand'
+        d.changes.every(x=>['type.bytes','type.length','nullable'].includes(x.property)))return 'expand'
     if(d.changes.length===1 && d.changes[0].property==='nullable')return 'nullability'
     if(d.changes.some(x=>x.property==='index'||x.property.startsWith('identity')||x.property==='computed'))return 'rebuild'
     return 'convert'

@@ -38,3 +38,7 @@ Lexer f395230. Added cursor grammar, SQL Server types, SSMS transitions, constra
 ## P2–P3 · comparison and plan
 
 Parser 220c6d9. npm test passed 11 tests. Added SQL Server registry, canonical native property comparison, completeness flags, partial/full scope, dependency order, rename hints and risk classifications. Unknown expressions remain uncertain. Complex transitions, name mappings and exact dependency preservation remain pending. Next implement narrow metadata guard and real integration checks.
+
+## P4–P5 · isolated recipe and integration matrix
+
+Comparison e18d0f9. Added bounded dbo heap trial, metadata guards, preflight and transactional revalidation. npm test passed 13 local tests. Real 2019/2022 runs pending on GitHub Actions. Public migrations remain disabled. Next inspect both SQL jobs and fix failures.

@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {trial,current,target} from './probe.js'
+const version=Number(process.argv[2])
+assert.ok([2019,2022].includes(version))
+function sql(text,db='Trial',error){
+  const r=spawnSync('docker',['exec','-i','schemadiff-test','/bin/bash','-c',
+    'export SQLCMDPASSWORD="$MSSQL_SA_PASSWORD"; exec /opt/mssql-tools18/bin/sqlcmd -b -C -S localhost -U sa -d '+db+' -h -1 -W -x'],
+    {input:'SET NOCOUNT ON;\nGO\n'+text+'\nGO\n',encoding:'utf8',timeout:60000})
+  if(r.error)throw r.error
+  const log=r.stdout+r.stderr
+  if(error){assert.notEqual(r.status,0,log);assert.match(log,error)}
+  else assert.equal(r.status,0,log)
+  return log.trim()
+}
+for(const db of ['Trial','Reference'])sql('CREATE DATABASE '+db+' COLLATE Latin1_General_100_BIN2;','master')
+sql(target,'Reference')
+sql(current)
+sql("INSERT A VALUES(7,'ab  '); INSERT B VALUES(N'東京  ');")
+const {migration,verify,preflight}=trial(current,target,{version})
+const strict=trial(current,target,{version,rerun:false}).migration
+sql(migration,'Reference',/Unexpected database/)
+sql('BEGIN TRAN;\n'+migration,'Trial',/Ambient/)
+sql("CREATE USER tester WITHOUT LOGIN;")
+sql("EXECUTE AS USER='tester';\n"+migration,'Trial',/Insufficient metadata/)
+sql(preflight)
+sql(verify,'Trial',/Target mismatch/)
+for(const t of ['varchar(50) NULL','varchar(300) NULL','nvarchar(100) NULL','varchar(100) NOT NULL','varchar(100) COLLATE SQL_Latin1_General_CP1_CI_AS NULL']){
+  sql('ALTER TABLE A ALTER COLUMN v '+t)
+  sql(migration,'Trial',/Unexpected schema/)
+}
+sql('ALTER TABLE A ALTER COLUMN v varchar(100) COLLATE Latin1_General_100_BIN2 NULL')
+sql('CREATE INDEX ix ON A(id)')
+sql(migration,'Trial',/Unexpected schema/)
+sql('DROP INDEX ix ON A')
+sql('ALTER TABLE A ADD CONSTRAINT ck CHECK(id>0)')
+sql(migration,'Trial',/Unexpected schema/)
+sql('ALTER TABLE A DROP CONSTRAINT ck')
+sql('INSERT B VALUES(NULL)')
+sql(migration,'Trial',/NULL data/)
+sql('DELETE FROM B WHERE w IS NULL')
+sql('CREATE TABLE C (c int NOT NULL)')
+sql(migration,'Trial',/Unexpected schema/)
+sql('DROP TABLE C')
+sql("IF COL_LENGTH('A','v')<>100 THROW 52000,'Early mutation',1;")
+const broken=migration.replace("PRINT N'Applied [dbo].[A]';","THROW 52001, 'Injected failure', 1;")
+assert.notEqual(broken,migration)
+sql(broken,'Trial',/Injected failure/)
+sql("IF COL_LENGTH('A','v')<>100 OR COL_LENGTH('A','x') IS NOT NULL THROW 52000,'Rollback failed',1;")
+assert.match(sql(migration),/Applied/)
+sql(verify)
+const independent=`SELECT t.name,c.name,TYPE_NAME(c.user_type_id),c.max_length,c.is_nullable,c.collation_name
+ FROM sys.tables t JOIN sys.columns c ON t.object_id=c.object_id ORDER BY t.name,c.name;`
+assert.equal(sql(independent),sql(independent,'Reference'))
+sql("IF NOT EXISTS(SELECT 1 FROM A WHERE id=7 AND v='ab' AND DATALENGTH(v)=4 AND x IS NULL) OR NOT EXISTS(SELECT 1 FROM B WHERE w=N'東京' AND DATALENGTH(w)=8) THROW 52002,'Data loss',1;")
+const second=sql(migration)
+assert.equal((second.match(/Skipped/g)||[]).length,3)
+assert.doesNotMatch(second,/Applied/)
+sql(strict,'Trial',/Unexpected schema/)
+sql('ALTER TABLE A DROP COLUMN v')
+sql(migration,'Trial',/Unexpected schema/)
+console.log('Verified SQL Server',version,'heap recipe and drift matrix')

@@ -1,0 +1,180 @@
+// Closed grammar for ordinary PRIMARY heaps. No expression or input SQL is replayed.
+import {complete} from './plan.js'
+export const quote=s=>'['+s.replaceAll(']',']]')+']'
+export const literal=s=>"N'"+s.replaceAll("'","''")+"'"
+const qualified=p=>p.map(quote).join('.')
+const collations=['Latin1_General_100_BIN2','SQL_Latin1_General_CP1_CI_AS']
+const safe=s=>typeof s==='string' && /^[A-Za-z_][A-Za-z_0-9]{0,127}$/.test(s)
+const eq=(field,s)=>field+' COLLATE Latin1_General_100_BIN2 = '+literal(s)
+const sized=t=>['nvarchar','varchar'].includes(t.name)
+const bytes=t=>t.name==='int'?4:t.name==='bigint'?8:t.bytes
+
+function heaps(snapshot,o){
+  const tables=new Map()
+  for(const x of snapshot.objects){
+    if(x.kind!=='table')continue
+    if(x.path[0]!=='dbo'||!safe(x.path[1])||Object.keys(x.native).some(k=>k!=='storage')||
+      (x.native.storage && (x.native.storage.space!=='PRIMARY'||x.native.storage.partition.length)))return null
+    tables.set(x.path[1],new Map())
+  }
+  for(const x of snapshot.objects){
+    if(x.kind==='table')continue
+    if(x.kind!=='column'||!safe(x.path[3]))return null
+    const n=x.native,t=n.type
+    if(!t || !['varchar','nvarchar','int','bigint'].includes(t.name)||typeof n.nullable!=='boolean'||
+      Object.keys(n).some(k=>!['type','nullable','collation'].includes(k)) ||
+      (sized(t) && (n.collation!==o.collation || !(t.bytes>0))))return null
+    tables.get(x.path[1])?.set(x.path[3],n)
+  }
+  for(const columns of tables.values()){
+    if(!columns.size||columns.size>64||[...columns.values()].reduce((a,n)=>a+bytes(n.type)+2,0)>7900)return null
+  }
+  return tables
+}
+
+export function recipe(steps,pair,o){
+  if(o.full || o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
+    !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
+    !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
+  const before=heaps(pair.current,o),after=heaps(pair.target,o)
+  if(!before||!after||!after.size||after.size>16)return null
+  const groups=[]
+  for(const [name,columns] of after){
+    const old=before.get(name),ops=[]
+    if(old){
+      for(const [k] of old)if(!columns.has(k))return null
+      for(const [k,n] of columns){
+        const a=old.get(k)
+        if(!a) {
+          if(!n.nullable)return null
+          ops.push({kind:'ADD',k,n})
+        } else {
+          if(a.type.name!==n.type.name||a.collation!==n.collation)return null
+          if(bytes(a.type)>bytes(n.type))return null
+          if(bytes(a.type)!==bytes(n.type)||a.nullable!==n.nullable)
+            ops.push({kind:'ALTER COLUMN',k,n,check:a.nullable&&!n.nullable})
+        }
+      }
+    }
+    groups.push({name,table:qualified(['dbo',name]),old,columns,ops})
+  }
+  if(steps.some(s=>!['expand','nullability','add-column','add-table'].includes(s.feature)))return null
+  return groups
+}
+
+function definition(k,n){
+  const t=n.type
+  return quote(k)+' '+t.name+(sized(t)?'('+t.length+') COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
+}
+function columnPredicate([k,n]){
+  const t=n.type
+  return `EXISTS (SELECT 1 FROM sys.columns c JOIN sys.types y ON y.user_type_id=c.user_type_id
+      WHERE c.object_id=t.object_id AND ${eq('c.name',k)} AND y.name=${literal(t.name)}
+      AND y.is_user_defined=0 AND c.system_type_id=c.user_type_id AND c.max_length=${bytes(t)}
+      AND c.is_nullable=${+n.nullable} AND ${sized(t)?eq('c.collation_name',n.collation):'c.collation_name IS NULL'}
+      AND c.is_identity=0 AND c.is_computed=0 AND c.is_rowguidcol=0 AND c.is_sparse=0
+      AND c.is_filestream=0 AND c.is_column_set=0 AND c.is_hidden=0 AND c.is_masked=0
+      AND c.generated_always_type=0 AND c.encryption_type IS NULL AND c.default_object_id=0
+      AND c.rule_object_id=0 AND c.is_replicated=0 AND c.is_merge_published=0${sized(t)?' AND c.is_ansi_padded=1':''})`
+}
+function state(g,columns,o){
+  if(!columns)return `NOT EXISTS (SELECT 1 FROM sys.objects WHERE schema_id=SCHEMA_ID(N'dbo') AND name=${literal(g.name)})`
+  return `EXISTS (SELECT 1 FROM sys.tables t
+    JOIN sys.indexes i ON i.object_id=t.object_id AND i.index_id=0
+    JOIN sys.filegroups f ON f.data_space_id=i.data_space_id
+    WHERE t.schema_id=SCHEMA_ID(N'dbo') AND ${eq('t.name',g.name)} AND f.name=N'PRIMARY'
+    AND t.is_ms_shipped=0 AND t.is_memory_optimized=0 AND t.temporal_type=0
+    AND t.is_filetable=0 AND t.is_external=0 AND t.is_node=0 AND t.is_edge=0
+    AND t.is_replicated=0 AND t.is_merge_published=0 AND t.is_tracked_by_cdc=0
+    AND t.lock_escalation=0 AND t.is_remote_data_archive_enabled=0${o.version===2022?' AND t.ledger_type=0':''}
+    AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id=t.object_id AND index_id<>0)
+    AND NOT EXISTS (SELECT 1 FROM sys.objects WHERE parent_object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE referenced_object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies WHERE referenced_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE target_object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.stats WHERE object_id=t.object_id AND auto_created=0)
+    AND NOT EXISTS (SELECT 1 FROM sys.partitions WHERE object_id=t.object_id AND data_compression<>0)
+    AND (SELECT COUNT(*) FROM sys.columns WHERE object_id=t.object_id)=${columns.size}
+    AND ${[...columns].map(columnPredicate).join('\n    AND ')})`
+}
+function header(o){
+  return `-- SchemaDiff | isolated maintenance window required. Use a fresh connection.
+IF @@TRANCOUNT <> 0 OR (@@OPTIONS & 2) <> 0 THROW 51000, 'Ambient or implicit transaction', 1;
+IF DB_NAME() COLLATE Latin1_General_100_BIN2 <> ${literal(o.database)} OR DB_ID()<=4
+  THROW 51001, 'Unexpected database', 1;
+IF ISNULL(CONVERT(int,SERVERPROPERTY('ProductMajorVersion')),0)<>${o.version===2022?16:15}
+  OR ISNULL(CONVERT(nvarchar(128),DATABASEPROPERTYEX(DB_NAME(),'Collation')),N'')<>${literal(o.collation)}
+  THROW 51002, 'Unexpected engine or collation', 1;
+IF ISNULL(IS_SRVROLEMEMBER(N'sysadmin'),0)<>1 OR ISNULL(HAS_PERMS_BY_NAME(DB_NAME(),'DATABASE','VIEW DEFINITION'),0)<>1
+  THROW 51003, 'Insufficient metadata visibility', 1;
+IF EXISTS (SELECT 1 FROM sys.triggers WHERE parent_class=0 AND is_disabled=0)
+ OR EXISTS (SELECT 1 FROM sys.server_triggers WHERE is_disabled=0)
+ THROW 51004, 'DDL trigger requires manual review', 1;`
+}
+const dynamic=sql=>'EXEC sys.sp_executesql '+literal(sql)+';'
+function checkData(g){
+  return g.ops.filter(op=>op.check).map(({k})=>dynamic(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${quote(k)} IS NULL) THROW 51006, 'NULL data in ${g.table}.${quote(k)}', 1;`)).join('\n')
+}
+function pre(g,o){
+  const target=state(g,g.columns,o),old=state(g,g.old,o)
+  const changed=!g.old||g.ops.length
+  return `IF NOT (${old})${o.rerun && changed?' AND NOT ('+target+')':''}
+  THROW 51005, 'Unexpected schema or dependency in ${g.table}', 1;
+${checkData(g)}`
+}
+function post(g,o){
+  return `IF NOT (${state(g,g.columns,o)}) THROW 51007, 'Target mismatch in ${g.table}', 1;`
+}
+function write(g,o){
+  if(g.old&&!g.ops.length)return ''
+  const lines=[],intermediate=new Map(g.old)
+  if(!g.old){
+    lines.push(dynamic('CREATE TABLE '+g.table+' ('+[...g.columns].map(([k,n])=>definition(k,n)).join(', ')+') ON [PRIMARY];'))
+  }
+  for(const op of g.ops){
+    lines.push(`IF NOT (${state(g,intermediate,o)}) THROW 51008, 'Concurrent drift in ${g.table}', 1;`)
+    lines.push(dynamic('ALTER TABLE '+g.table+' '+op.kind+' '+definition(op.k,op.n)+';'))
+    intermediate.set(op.k,op.n)
+    lines.push(`IF NOT (${state(g,intermediate,o)}) THROW 51009, 'Step mismatch in ${g.table}', 1;`)
+  }
+  return `IF ${state(g,g.old,o)}
+BEGIN
+${lines.join('\n')}
+${post(g,o)}
+PRINT N'Applied ${g.table}';
+END
+ELSE
+BEGIN
+${o.rerun?post(g,o)+"\nPRINT N'Skipped "+g.table+"';":"THROW 51010, 'Expected original state', 1;"}
+END;`
+}
+export function scripts(groups,o){
+  const preflight=groups.map(g=>pre(g,o)).join('\n')
+  const verify=groups.map(g=>post(g,o)).join('\n')
+  return {preflight:header(o)+'\n'+preflight,verify:header(o)+'\n'+verify,
+    migration:`${header(o)}
+SET XACT_ABORT ON;
+SET LOCK_TIMEOUT 10000;
+SET ANSI_NULLS ON;
+SET ANSI_PADDING ON;
+SET ANSI_WARNINGS ON;
+SET QUOTED_IDENTIFIER ON;
+SET ARITHABORT ON;
+SET CONCAT_NULL_YIELDS_NULL ON;
+SET NUMERIC_ROUNDABORT OFF;
+BEGIN TRY
+  BEGIN TRANSACTION;
+  DECLARE @result int;
+  EXEC @result=sys.sp_getapplock @Resource=N'SchemaDiff', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
+  IF @result<0 THROW 51011, 'Deployment coordination timeout', 1;
+${preflight}
+${groups.map(g=>write(g,o)).join('\n')}
+${verify}
+  COMMIT TRANSACTION;
+END TRY
+BEGIN CATCH
+  IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+  THROW;
+END CATCH;`}
+}
