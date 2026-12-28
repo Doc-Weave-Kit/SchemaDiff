@@ -1,4 +1,4 @@
-import {special,preserveSpecial} from './special.js'
+import {special,preserveSpecial,specialReferences} from './special.js'
 import {lex,statements,fail} from './lexer.js'
 import {Cursor,type,storage,options,expression,nullability} from './grammar.js'
 import {canonical,UNKNOWN} from '../../core/model.js'
@@ -204,7 +204,16 @@ export function parse(text,side,o) {
     try{
       const feature=special(part)
       if(feature && feature!=='COLUMN_SET' && !(feature==='PARTITION_MOVEMENT'&&part[2]?.kw==='SCHEME'&&part[4]?.kw==='NEXT')){
-        context.unsupported.push(preserveSpecial(part,feature,span))
+        const opaque={...preserveSpecial(part,feature,span),...specialReferences(part,feature,o)}
+        context.unsupported.push(opaque)
+        if(opaque.owner&&['EXTERNAL_TABLE','TEMPORAL','LEDGER','GRAPH','FILETABLE','MEMORY_OPTIMIZED'].includes(feature)&&part[0].kw==='CREATE'){
+          add('table',opaque.owner,{opaque:feature,definition:opaque.tokens})
+        }
+        if(feature==='SPECIAL_INDEX'&&opaque.owner){
+          const pos=part.findIndex(t=>t.kw==='INDEX')
+          const name=part[pos+1]?.kw==='ON'?'@fulltext':part[pos+1]?.value
+          if(pos>0&&name)add('index',[...opaque.owner,'index',name],{opaque:feature,definition:opaque.tokens},[opaque.owner])
+        }
         c.error('Manual review required for '+feature,feature)
       }
       if(c.eat('USE')){

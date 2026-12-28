@@ -94,9 +94,11 @@ form.onsubmit=e=>{
   options.version=Number(options.version);options.full=options.scope==='full'
   options.schemas=options.schemas.split(',').map(s=>s.trim()).filter(Boolean)
   const fail=msg=>{invalidate();$('status').textContent=msg}
-  worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
-  worker.onerror=()=>fail(tr('Worker error','工作线程异常'))
+  const job=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
+  worker=job
+  worker.onerror=()=>worker===job&&fail(tr('Worker error','工作线程异常'))
   worker.onmessage=({data})=>{
+    if(worker!==job)return
     if(data.error)return fail(data.error)
     cancel();result=data.result;render()
   }
@@ -158,7 +160,12 @@ function render(){
         item.append(el('p',[s.feature,s.risk,...s.blockers].join(' · '),s.blockers.length?'warning':''))
         if(s.rename)item.append(el('p',s.rename.source.join('.')+' → '+s.rename.destination.join('.')+' · '+tr('Known references','已知引用')+' '+s.rename.refs.length))
         if(!s.rename&&s.possibleRename)item.append(el('p',tr('Possible rename from ','可能的原名称 ')+s.possibleRename.join('.')))
-        if(tab==='plan')item.append(el('p',s.precondition+' → '+s.postcondition+' '+s.depends.join(', ')))
+        if(tab==='plan'){
+          item.append(el('p',s.precondition+' → '+s.postcondition+' '+s.depends.join(', ')))
+          if(s.impact)item.append(el('p',tr(...s.impact)))
+          if(s.groupActions?.length)item.append(el('p',s.groupActions.join(' → ')))
+          if(x.refs.length)item.append(el('p',tr('References','依赖')+' '+x.refs.map(ref=>ref.join('.')).join(', ')))
+        }
       }
       groups.get(group).append(item)
     }

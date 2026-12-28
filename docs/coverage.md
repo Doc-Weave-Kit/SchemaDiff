@@ -36,3 +36,7 @@ Mobile WebKit passed a 390px viewport check, UTF-16 file import, local network r
 ### Extended SSMS comparison
 
 Declared aliases retain schema-qualified identity and base properties. Typed XML dependencies, special table features and unresolved aliases require manual review. ANSI_NULL_DFLT_ON and ANSI_NULL_DFLT_OFF supply contextual defaults when enabled. Multi-column ADD/DROP, ALTER INDEX DISABLE/REBUILD/SET and scheme NEXT USED are modeled. Exact or ASCII case-folding policy applies only to identifiers. Alternative definition-based constraint and index matching reports names and blocks ambiguous matches. These comparison policies never authorize an implicit rename.
+
+### Dependency evidence
+
+Report contexts include structural references, constraint ownership, partition keys, filegroups, history pairs and trigger targets when parsed. External and special definitions remain opaque, carry source tokens and block the plan. No static parser can prove absence of dynamic consumers. Catalog checks reject additional objects and references at deployment. Review cross-database references and application consumers separately.

@@ -1,4 +1,5 @@
 import {canonical,stable,UNKNOWN} from '../../core/model.js'
+import {dependencies} from './dependencies.js'
 import {attributes,normalizeOptions,resolveTypes,checkStorage,identity} from './semantics.js'
 import {key,fold} from './parser.js'
 
@@ -94,7 +95,9 @@ export function normalize(snapshot,o){
     if(o.names==='ascii-ci' && obj.path.some(x=>/[^\x00-\x7f]/.test(x)))issue('IDENTIFIER','Non-ASCII names require exact matching',obj)
     for(const path of obj.refs)if(!byId.has(key(path,o)))issue('REFERENCE','Missing reference '+path.join('.'),obj)
   }
-  return {...snapshot,diagnostics,objects:objects.sort((a,b)=>stable(key(a.path,o),key(b.path,o)))}
+  objects.sort((a,b)=>stable(key(a.path,o),key(b.path,o)))
+  const context={...snapshot.context,edges:dependencies({...snapshot,objects},o).edges}
+  return {...snapshot,diagnostics,context,objects}
 }
 export function scope(pair,o){
   const tables=new Set(pair.target.objects.filter(x=>x.kind==='table').map(x=>key(x.path,o)))
@@ -133,7 +136,7 @@ export function compare(a,b,o){
     changes.push({property:'name',old:a.path[3],new:b.path[3]})
   const numericDefault=x=>x.native.kind==='DEFAULT'&&x.native.expression?.length===1&&
     x.native.expression[0][0]==='number'&&/^\d+$/.test(x.native.expression[0][1])
-  const uncertain=changes.some(d=>['computed','expression','filter'].includes(d.property)&&!(numericDefault(a)&&numericDefault(b))) ||
+  const uncertain=!!(a.native.opaque||b.native.opaque)||changes.some(d=>['computed','expression','filter'].includes(d.property)&&!(numericDefault(a)&&numericDefault(b))) ||
     [a,b].some(x=>x.native.nullable?.state==='unknown'||x.native.collation?.state==='unknown')
   return {status:uncertain?'unknown':changes.length?'modified':'unchanged',changes}
 }

@@ -1,3 +1,4 @@
+import {riskNote} from './dependencies.js'
 import {reviewMappings} from './review.js'
 import {parse,key} from './parser.js'
 import {normalize,scope,compare,validate} from './compare.js'
@@ -33,9 +34,19 @@ export const SQLServerDialect={
         step.blockers.push('MANUAL_RENAME')
       }
     }
+    for(const s of steps){
+      s.impact=riskNote(s)
+      if(s.possibleRename)s.review={code:'POSSIBLE_RENAME',severity:'warning',path:s.possibleRename,remedy:'Supply a one-to-one mapping only after checking external references.'}
+    }
     const groups=recipe(steps,pair,o)
     if(groups?.some(g=>g.physical||g.review||[...g.columns.values(),...(g.old?.values()||[])].some(n=>n.identity||n.type.name==='decimal'||n.type.length==='max')))
       for(const s of steps)s.blockers.push('AWAITING_MATRIX')
+    if(groups){
+      for(const s of steps){
+        const g=groups.find(x=>x.name===(s.after||s.before).path[1])
+        if(g)s.groupActions=[...g.removal.map(x=>'REMOVE '+x.name),...g.ops.map(x=>x.kind+' '+x.k),...g.addition.map(x=>'ADD '+(x.name||x.kind))]
+      }
+    }
     if(!groups)for(const s of steps){
       if(!o.database||!o.confirmDatabase)s.blockers.push('CONFIRM_DATABASE')
       if(!o.maintenance)s.blockers.push('MAINTENANCE_REQUIRED')

@@ -56,3 +56,11 @@ test('column attributes and temporal precision survive normalization',()=>{
   assert.ok(r.diff.some(d=>d.after.native.columnSet))
   assert.ok(!r.steps.some(s=>['d','n','rv'].includes(s.after?.path[3])))
 })
+test('review graph includes partition key, filegroups, temporal history and trigger target',()=>{
+  const q='CREATE PARTITION FUNCTION f(int) AS RANGE RIGHT FOR VALUES(2) CREATE PARTITION SCHEME ps AS PARTITION f ALL TO ([PRIMARY]) CREATE TABLE T(i int NULL) ON ps(i)'
+  const r=compare('',q+' CREATE TABLE A(id int) WITH(SYSTEM_VERSIONING=ON(HISTORY_TABLE=dbo.H)) CREATE TRIGGER tr ON T FOR DELETE AS PRINT 1')
+  const edges=r.contexts.target.edges
+  for(const kind of ['partition-key','placement','history','trigger'])assert.ok(edges.some(e=>e.kind===kind),kind)
+  assert.ok(r.incomplete)
+  assert.equal(r.migration,'')
+})

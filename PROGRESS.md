@@ -105,3 +105,7 @@ f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relati
 ## P5 · precision and identity
 
 2c565c1 recorded reviewed operation trials. Added typed precision and scale guards, unchanged identity seed/increment/replication checks, MAX support and lossless conversion preflight. Round-trip decimal conversion distinguishes rounding from overflow. Data checks run only for OLD groups. npm test passed 36 tests. Awaiting both database jobs before public use.
+
+## P3 / P6 · dependency review
+
+0148cb5 added precision fixtures. Exposed dependency edges in the local report, including constraint-owned indexes, partition columns and filegroups, temporal history and trigger targets. Unknown statements remain incomplete and retain source tokens. Plan includes bilingual risk notes and exact dependency actions. Stale worker messages are ignored. npm test passed 37 tests.
