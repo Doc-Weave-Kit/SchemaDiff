@@ -129,6 +129,10 @@ function state(g,columns,o,extras=columns===g.columns?g.after:g.before){
     AND ${p?physicalState(p,target,o,eq):relationPredicates(g,extras,eq,literal)}
     AND NOT EXISTS (SELECT 1 FROM sys.computed_columns WHERE object_id=t.object_id)
     AND NOT EXISTS (SELECT 1 FROM sys.fulltext_indexes WHERE object_id=t.object_id)
+    AND NOT EXISTS (SELECT 1 FROM sys.extended_properties ep WHERE ep.class IN (1,7)
+      AND (ep.major_id=t.object_id OR ep.major_id IN (SELECT object_id FROM sys.objects WHERE parent_object_id=t.object_id)))
+    AND NOT EXISTS (SELECT 1 FROM sys.database_permissions dp WHERE dp.class=1 AND
+      (dp.major_id=t.object_id OR dp.major_id IN (SELECT object_id FROM sys.objects WHERE parent_object_id=t.object_id)))
     AND NOT EXISTS (SELECT 1 FROM sys.sql_expression_dependencies un WHERE un.referenced_id IS NULL
       AND un.referenced_entity_name=t.name AND (un.referenced_schema_name IS NULL OR un.referenced_schema_name=N'dbo'))
     AND NOT EXISTS (SELECT 1 FROM sys.security_predicates WHERE target_object_id=t.object_id)
@@ -178,6 +182,13 @@ function checkData(g){
     }
   }
   return checks.join('\n')
+}
+// Acquire an exclusive table lock before data-dependent checks. The caller
+// must still isolate schema changes and stop writers for the entire deployment.
+function lock(g,o){
+  if(!g.old||g.review)return ''
+  const stmt='DECLARE @marker int; SELECT TOP (1) @marker=1 FROM '+g.table+' WITH (TABLOCKX,HOLDLOCK);'
+  return 'IF '+state(g,g.old,o)+' '+dynamic(stmt)
 }
 function pre(g,o){
   if(g.review){
@@ -248,6 +259,7 @@ ${o.rerun?post(g,o)+"\nPRINT N'Skipped "+g.table+"';":"THROW 51010, 'Expected or
 END;`
 }
 export function scripts(groups,o){
+  const locks=groups.map(g=>lock(g,o)).join('\n')
   const preflight=groups.map(g=>pre(g,o)).join('\n')
   const verify=groups.map(g=>post(g,o)).join('\n')
   return {preflight:header(o)+'\n'+preflight,verify:header(o)+'\n'+verify,
@@ -266,6 +278,7 @@ BEGIN TRY
   DECLARE @result int;
   EXEC @result=sys.sp_getapplock @Resource=N'SchemaDiff', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
   IF @result<0 THROW 51011, 'Deployment coordination timeout', 1;
+${locks}
 ${preflight}
 ${[...groups].sort((a,b)=>Number(a.addition.some(x=>x.kind==='FK'))-Number(b.addition.some(x=>x.kind==='FK'))).map(g=>write(g,o)).join('\n')}
 ${verify}

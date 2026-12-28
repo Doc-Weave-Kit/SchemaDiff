@@ -69,3 +69,14 @@ test('public reviewed changes require boolean confirmation and preserve rename i
     for(const v of [false,'false',1])assert.equal(compare(a,b,{...options,[key]:v}).migration,'')
   assert.match(compare(a,'',{...settings,referencesReviewed:true,dropTable:true,dropColumn:true,full:true,schemas:['dbo']}).migration,/DROP TABLE/)
 })
+test('guard unmodeled metadata and prohibit a DML-only destination for drops',()=>{
+  const o={...settings,full:true,schemas:['dbo'],dropTable:true,dropColumn:true,referencesReviewed:true}
+  assert.equal(compare(a,'SELECT 1',o).migration,'')
+  const r=compare(a,a.replace('v int','v bigint'),{...settings,convert:true})
+  assert.match(r.migration,/sys\.database_permissions/)
+  assert.match(r.migration,/sys\.extended_properties/)
+  assert.match(r.migration,/TABLOCKX,HOLDLOCK/)
+  assert.doesNotMatch(r.preflight+r.verify,/TABLOCKX/)
+  const unrelated=compare(a,'CREATE TABLE Other(k int NULL)',o)
+  assert.ok(!unrelated.steps.some(s=>s.feature==='add-table'&&s.possibleRename))
+})

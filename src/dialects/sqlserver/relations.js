@@ -73,7 +73,7 @@ export function attach(groups,pair,o,util){
   for(const g of groups){
     for(const fk of g.after.filter(x=>x.kind==='FK')){
       const parent=groups.find(p=>p.table===fk.parent)
-      const key=parent.after.filter(k=>k.unique&&canonical(k.keys.map(x=>x[0]))===canonical(fk.remote))
+      const key=parent.after.filter(k=>k.unique&&!k.filter&&canonical(k.keys.map(x=>x[0]))===canonical(fk.remote))
       if(key.length!==1||!parent.before.some(k=>k.id===key[0].id&&k.shape===key[0].shape)||
         parent.ops.length||g.ops.length)return false
       fk.key=key[0].name

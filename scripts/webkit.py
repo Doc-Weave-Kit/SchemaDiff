@@ -2,7 +2,7 @@
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.webkit.launch()
-    page=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    page=b.new_page(**p.devices['iPhone 13'])
     errors=[]
     requests=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
@@ -27,6 +27,24 @@ with sync_playwright() as p:
     page.wait_for_timeout(800)
     assert page.inner_text('#status')==''
     assert page.is_disabled('#download')
+    page.set_default_timeout(22000)
+    duration=page.evaluate(r"""() => {
+      const source=Array.from({length:1500},(_,i)=>
+        'CREATE TABLE [dbo].[T'+i+'] ([a] int NOT NULL, [b] int NULL);\nGO\n').join('')
+      for(const id of ['current','target']){
+        const t=document.getElementById(id)
+        t.value=id==='target'?source.replace('[a] int','[a] bigint'):source
+        t.dispatchEvent(new Event('input'))
+      }
+      const start=performance.now()
+      document.getElementById('run').click()
+      return start
+    }""")
+    page.wait_for_selector('#summary button')
+    elapsed=page.evaluate('start=>performance.now()-start',duration)
+    assert 'Modified 1' in page.inner_text('#summary')
+    print('WebKit iPhone 13 profile, 1500 tables per editor, elapsed ms',elapsed)
+    assert page.evaluate('document.documentElement.scrollWidth')<=390
     assert not errors,errors
     assert all(url.startswith('http://127.0.0.1:8123/') for url in requests)
     print('WebKit mobile viewport, UTF-16 import, worker cancellation and local requests passed')

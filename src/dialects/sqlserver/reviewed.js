@@ -19,7 +19,7 @@ export function reviewed(steps,pair,o,{heaps,quote:q,safe,literal}){
   if(!before||!after||before.size!==1||after.size>1)return null
   const [[name,old]]=before
   if(!after.size){
-    if(!o.full||!o.dropTable||!o.dropColumn||o.schemas?.length!==1||o.schemas[0]!=='dbo'||o.renames)return null
+    if(pair.target.diagnostics.length||!o.full||!o.dropTable||!o.dropColumn||o.schemas?.length!==1||o.schemas[0]!=='dbo'||o.renames)return null
     return one(name,old,null,{kind:'drop-table',ddl:'DROP TABLE [dbo].'+q(name)+';'})
   }
   const [[dest,columns]]=after

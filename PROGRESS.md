@@ -125,3 +125,7 @@ f8f5e06 relational matrix passed both engines in run 52280431106. Enabled relati
 ## P6 / P7 · public API and browser controls
 
 7d134a6 submitted typed filtered-index guards to both engines. All SQL fixtures now call compare() through the same public entry point as the browser. Added default replacement/restoration, strict mode, reference and rollback checks, explicit UI review controls, paste checks and new examples. Fixed overly broad table rename hints. Local npm test passed 39 tests. Preview.3 publication waits for the public matrix.
+
+## P5 / P7 · preserve unmodeled metadata
+
+After 7ec2049, added rejection of explicit object grants and extended properties, an exclusive table lock for existing ordinary groups before in-transaction data checks and refusal of DML-only targets for table removal. Added destructive-drift, schema rollback and reference checks. Expanded WebKit mobile testing to 1,500 tables per editor using the iPhone 13 profile. Local suite passed 40 tests. Database and mobile checks pending.

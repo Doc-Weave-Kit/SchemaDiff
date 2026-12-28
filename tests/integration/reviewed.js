@@ -18,6 +18,9 @@ export function reviewedCases(sql,version){
       sql(r.migration,'Trial',/destroy data/)
       sql(t?'UPDATE WorkItems SET v=NULL':'DELETE FROM WorkItems')
     }
+    sql("CREATE USER LocalReader WITHOUT LOGIN; GRANT SELECT ON dbo.WorkItems TO LocalReader")
+    sql(r.migration,'Trial',/Unexpected schema/)
+    sql("REVOKE SELECT ON dbo.WorkItems FROM LocalReader; DROP USER LocalReader")
     sql(r.preflight)
     sql(r.migration.replace("PRINT N'Applied [dbo].[WorkItems]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
     sql("IF COL_LENGTH('dbo.WorkItems','v') IS NULL THROW 52102,'Rollback failed',1;")
@@ -34,7 +37,13 @@ export function reviewedCases(sql,version){
     }else sql("IF OBJECT_ID('dbo.WorkItems') IS NOT NULL THROW 52104,'Table still present',1;")
   }
   const schema=trial('','CREATE SCHEMA audit_test',{version})
+  sql('CREATE SCHEMA audit_test AUTHORIZATION dbo','Reference')
+  sql(schema.migration.replace("PRINT N'Applied [dbo].[audit_test]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
   assert.match(sql(schema.migration),/Applied/)
+  const shape="SELECT name,USER_NAME(principal_id) FROM sys.schemas WHERE name='audit_test'"
+  assert.equal(sql(shape),sql(shape,'Reference'))
+  sql('DROP SCHEMA audit_test','Reference')
+  sql(trial('','CREATE SCHEMA audit_test',{version,rerun:false}).migration,'Trial',/Unexpected schema/)
   assert.match(sql(schema.migration),/Skipped/)
   sql("CREATE TABLE audit_test.X(i int NULL)")
   sql(schema.migration,'Trial',/Unexpected schema/)

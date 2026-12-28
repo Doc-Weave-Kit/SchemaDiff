@@ -29,6 +29,9 @@ export function columnstore(sql,version){
       const drift=trial(a.replace('2,4','2,5'),a.replace('2,4','2,5')+add,{version,columnstore:true})
       sql(drift.migration,'Trial',/Unexpected schema/)
     }
+    sql('ALTER TABLE HistoryRows ADD stray int NULL')
+    sql(r.migration,'Trial',/Unexpected schema/)
+    sql('ALTER TABLE HistoryRows DROP COLUMN stray')
     sql(r.preflight)
     sql(r.migration.replace("PRINT N'Applied [dbo].[HistoryRows]';","THROW 52100,'Injected failure',1;"),'Trial',/Injected failure/)
     sql("IF EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('HistoryRows') AND type IN(5,6)) THROW 52200,'Rollback failed',1;")
