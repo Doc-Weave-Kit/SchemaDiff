@@ -76,3 +76,19 @@ footer{padding:12px 0 28px;font-size:13px}
 }
 .rename{flex-wrap:wrap;margin:0 0 18px}.rename input{flex:1;min-width:min(290px,100%)}
 #riskFlags{display:flex;flex-wrap:wrap;gap:16px;padding-bottom:12px}
+#out{scrollbar-gutter:stable}
+#out pre{background:var(--bg);border-radius:8px;padding:14px;margin:12px 0;max-width:100%}
+#out pre.review{white-space:pre-wrap;overflow-wrap:anywhere}
+.mode{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.mode button{flex:0 1 auto}
+.guidance{border-left:3px solid var(--accent);padding:8px 12px;background:var(--hint);margin:10px 0;border-radius:0 8px 8px 0}
+.guidance p{color:var(--ink);margin:0}
+.guidance p+p{margin-top:6px}
+.guidance b{display:block}
+#out .row{gap:8px}
+.overlay{position:fixed;inset:0;background:#07122b70;display:grid;place-items:center;padding:18px;z-index:2}
+.overlay section{padding:22px;max-width:440px;width:100%;max-height:90dvh;overflow:auto;box-shadow:0 18px 50px #06123038}
+.overlay .row{justify-content:flex-end;margin-top:20px}
+.overlay p{white-space:pre-line;overflow-wrap:anywhere}
+body:has(.overlay){overflow:hidden}
+@media(max-width:480px){.mode button{flex:1;font-size:13px;padding-inline:6px}.guidance{padding:8px}#out pre{font-size:13px}}

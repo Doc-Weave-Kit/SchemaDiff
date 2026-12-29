@@ -9,13 +9,14 @@ with sync_playwright() as p:
     page.on('request',lambda r:requests.append(r.url))
     page.goto('http://127.0.0.1:8123/')
     page.set_default_timeout(10000)
-    page.on('dialog',lambda d:d.accept())
+    page.on('dialog',lambda d:(errors.append(d.type),d.dismiss()))
     page.select_option('#examples','expand')
     page.wait_for_selector('#summary button')
     assert page.evaluate('document.documentElement.scrollWidth')<=390
     assert 'modified' in page.inner_text('#summary').lower()
     page.locator('input[type=file]').first.set_input_files({
       'name':'input.sql','mimeType':'text/plain','buffer':'CREATE TABLE T(x int NULL)'.encode('utf-16')})
+    page.click('[role=dialog] .primary')
     page.wait_for_function("document.getElementById('current').value.startsWith('CREATE TABLE T(')")
     page.evaluate("""() => {
       const t = document.getElementById('target')
