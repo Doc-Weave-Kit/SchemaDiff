@@ -1,6 +1,6 @@
 import type {Snapshot,Config,SqlObject,Pair,Issue} from './model.js'
 import type {Diagnostic,Comparison,Change} from '../../core/model.js'
-import {canonical,stable,UNKNOWN,isUnknown} from '../../core/model.js'
+import {canonical,stable,isUnknown} from '../../core/model.js'
 import {dependencies} from './dependencies.js'
 import {attributes,normalizeOptions,resolveTypes,checkStorage,identity} from './semantics.js'
 import {key,fold} from './parser.js'
@@ -28,8 +28,8 @@ export function normalize(snapshot:Snapshot,o:Config):Snapshot{
       if(n.index!=null)obj.ordinal=n.index
       if(!o.strictOrder) delete n.index
       columns.add(id)
-      if(n.type && ['char','varchar','nchar','nvarchar','text','ntext'].includes(n.type.base?.name??n.type.name))
-        n.collation=n.collation??(o.collation||UNKNOWN)
+      if(o.collation && n.type && ['char','varchar','nchar','nvarchar','text','ntext'].includes(n.type.base?.name??n.type.name))
+        n.collation??=o.collation
       if(n.identity && isUnknown(n.nullable))n.nullable=false
     }
     if(obj.kind==='constraint' && n.name){
@@ -93,7 +93,10 @@ export function normalize(snapshot:Snapshot,o:Config):Snapshot{
     }
     if(obj.kind==='table' && !columns.has(key(obj.path,o)))issue('COLUMNS','Missing table columns',obj)
     if(obj.kind==='column' && isUnknown(obj.native.nullable))issue('NULLABILITY','Implicit nullability cannot be established',obj)
-    if(isUnknown(obj.native.collation))issue('COLLATION','Specify the expected database collation',obj)
+    // Two implicit defaults can be compared symbolically for plain DDL. Literal
+    // expression semantics still need a concrete database collation.
+    if(!o.collation && [obj.native.expression,obj.native.filter,obj.native.computed].some(e=>e?.some(([kind])=>kind==='string')))
+      issue('COLLATION','Specify the expected database collation for string expressions',obj)
     if(o.names==='ascii-ci' && obj.path.some(x=>/[^\x00-\x7f]/.test(x)))issue('IDENTIFIER','Non-ASCII names require exact matching',obj)
     for(const path of obj.refs)if(!byId.has(key(path,o)))issue('REFERENCE','Missing reference '+path.join('.'),obj)
   }

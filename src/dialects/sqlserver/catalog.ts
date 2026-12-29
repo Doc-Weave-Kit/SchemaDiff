@@ -24,28 +24,31 @@ function identityPredicate(n:Native){
           AND TRY_CONVERT(decimal(38,0),ic.increment_value)=${increment} AND ic.is_not_for_replication=${+replication})`
 }
 
-function heaps(snapshot:Pick<Snapshot,'objects'>,o:Config){
+const reviewName=(s:string)=>/^[\p{L}\p{N}_ \]\[-]{1,128}$/u.test(s)
+function heaps(snapshot:Pick<Snapshot,'objects'>,o:Config,basic=false){
+  const valid=basic?reviewName:safe
   const tables=new Map<string,Columns>()
   for(const x of snapshot.objects){
     if(x.kind!=='table')continue
-    if(x.path[0]!=='dbo'||!safe(x.path[1])||Object.keys(x.native).some(k=>k!=='storage')||
+    if(x.path[0]!=='dbo'||!valid(x.path[1])||Object.keys(x.native).some(k=>k!=='storage')||
       (x.native.storage && (x.native.storage.space!=='PRIMARY'||x.native.storage.partition.length)))return null
     tables.set(x.path[1],new Map())
   }
   for(const x of [...snapshot.objects].sort((a,b)=>(a.ordinal??0)-(b.ordinal??0))){
     if(x.kind==='table')continue
     if(['index','constraint'].includes(x.kind))continue
-    if(x.kind!=='column'||!safe(x.path[3]))return null
+    if(x.kind!=='column'||!valid(x.path[3]))return null
     const n=x.native,t=n.type
     if(!t || !['varchar','nvarchar','int','bigint','decimal'].includes(t.name)||typeof n.nullable!=='boolean'||
       Object.keys(n).some(k=>!['type','nullable','collation','identity'].includes(k)) ||
-      (sized(t) && (n.collation!==o.collation || !(t.bytes!>0||t.bytes===-1))))return null
+      (!sized(t)&&n.collation!==undefined) ||
+      (sized(t) && ((basic ? n.collation!==undefined&&!safe(n.collation) : n.collation!==o.collation) || !(t.bytes!>0||t.bytes===-1))))return null
     if(n.identity&&(!['int','bigint'].includes(t.name)||n.nullable||
       ![n.identity.seed,n.identity.increment].every(v=>/^-?\d{1,18}$/.test(v))))return null
     tables.get(x.path[1])?.set(x.path[3],n as Column)
   }
   for(const columns of tables.values()){
-    if(!columns.size||columns.size>64||[...columns.values()].filter(n=>n.identity).length>1||[...columns.values()].reduce((a,n)=>a+(bytes(n.type)===-1?24:bytes(n.type))+2,0)>7900)return null
+    if(!columns.size||columns.size>64||[...columns.values()].filter(n=>n.identity).length>1||!basic&&[...columns.values()].reduce((a,n)=>a+(bytes(n.type)===-1?24:bytes(n.type))+2,0)>7900)return null
   }
   return tables
 }
@@ -53,16 +56,31 @@ function heaps(snapshot:Pick<Snapshot,'objects'>,o:Config){
 const switches=['full','rerun','strictOrder','completeColumns','completeConstraints','completeIndexes',
   'backfill','confirmDatabase','maintenance','mapDatabases','columnstore','convert','dropTable','dropColumn','dropIndex',
   'dropConstraint','referencesReviewed','allowRename','dependencies','matchConstraints','matchIndexes','rebuild'] as const
+export function deploymentGates(o:Config){
+  const codes:string[]=[]
+  if(!safe(o.database)||!o.confirmDatabase)codes.push('CONFIRM_DATABASE')
+  if(!collations.includes(o.collation))codes.push('BINARY_COLLATION')
+  if(!o.maintenance)codes.push('MAINTENANCE_REQUIRED')
+  if(!complete(o))codes.push('EXPORT_CONFIRMATION')
+  return codes
+}
 export function recipe(steps:Step[],pair:Pair,o:Config):Group[]|null{
+  if(deploymentGates(o).length)return null
+  return groupsFor(steps,pair,o,false)
+}
+export function basicRecipe(steps:Step[],pair:Pair,o:Config){
+  return groupsFor(steps,pair,o,true)
+}
+function groupsFor(steps:Step[],pair:Pair,o:Config,basic:boolean):Group[]|null{
   if(switches.some(k=>o[k]!==undefined&&typeof o[k]!=='boolean'))return null
   if(pair.current.diagnostics.some(d=>d.severity==='error')||pair.target.diagnostics.some(d=>d.severity==='error'))return null
-  if(o.matchConstraints||o.matchIndexes|| o.strictOrder || !complete(o) || !safe(o.database) || o.names!=='exact' ||
-    !collations.includes(o.collation) || ![2019,2022].includes(o.version) || !steps.length ||
-    !o.maintenance || !o.confirmDatabase || o.selected || o.schema!=='dbo')return null
+  if(o.matchConstraints||o.matchIndexes||o.strictOrder||o.names!=='exact'||
+    ![2019,2022].includes(o.version)||!steps.length||o.selected||o.schema!=='dbo')return null
+  const readHeaps:typeof heaps=(snapshot,config)=>heaps(snapshot,config,basic)
   if(o.renames||o.full||steps.some(s=>['add-schema','drop-column','drop-table'].includes(s.feature)))
-    return reviewed(steps,pair,o,{heaps,quote,safe,literal})
-  if(steps.some(s=>s.after?.native.columnstore))return physicalRecipe(steps,pair,o,{safe,quote,heaps})
-  const before=heaps(pair.current,o),after=heaps(pair.target,o)
+    return reviewed(steps,pair,o,{heaps:readHeaps,quote,safe,literal})
+  if(steps.some(s=>s.after?.native.columnstore))return physicalRecipe(steps,pair,o,{safe,quote,heaps:readHeaps})
+  const before=heaps(pair.current,o,basic),after=heaps(pair.target,o,basic)
   if(!before||!after||!after.size||after.size>16||steps.length>64)return null
   const groups:TableGroup[]=[]
   for(const [name,columns] of after){
@@ -92,6 +110,10 @@ export function recipe(steps:Step[],pair:Pair,o:Config):Group[]|null{
     if(ops.length>8||!old&&[...columns.values()].some(n=>n.identity))return null
     groups.push({name,table:qualified(['dbo',name]),old,columns,ops,before:[],after:[],incoming:[],removal:[],addition:[]})
   }
+  // A referencing table can be outside partial scope even though its FK is known.
+  if(pair.current.objects.some(x=>x.native.kind==='FK'&&x.native.reference&&
+    !after.has(x.path[1])&&after.has(x.native.reference[1])&&
+    groups.some(g=>g.name===x.native.reference![1]&&g.ops.length)))return null
   if(!attach(groups,pair,o,{quote,safe}))return null
   const allowed=['expand','nullability','convert','add-column','add-table','add-index','add-constraint',
     'change-index','change-constraint','drop-index','drop-constraint']
@@ -102,9 +124,10 @@ export function recipe(steps:Step[],pair:Pair,o:Config):Group[]|null{
   return groups
 }
 
-function definition(k:string,n:Column){
+function definition(k:string,n:Column,basic=false){
   const t=n.type
-  return quote(k)+' '+(t.name==='decimal'?numeric(t):t.name)+(sized(t)?'('+t.length+') COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
+  const type=(t.name==='decimal'?numeric(t):t.name)+(sized(t)?'('+t.length+')':'')
+  return quote(k)+' '+(basic?type.toUpperCase():type)+(sized(t)&&n.collation?' COLLATE '+n.collation:'')+(n.nullable?' NULL':' NOT NULL')
 }
 function columnPredicate([k,n]:[string,Column],extras:Extra[]){
   const t=n.type
@@ -160,16 +183,16 @@ IF EXISTS (SELECT 1 FROM sys.triggers WHERE parent_class=0 AND is_disabled=0)
  THROW 51004, 'DDL trigger requires manual review', 1;`
 }
 const dynamic=(sql:string)=>'EXEC sys.sp_executesql '+literal(sql)+';'
-function checkData(g:Group){
+function checkData(g:Group,wrap=dynamic){
   const checks:string[]=[]
   for(const x of g.addition){
     const check=x.check?.(g.table)
-    if(check)checks.push(dynamic(check))
+    if(check)checks.push(wrap(check))
   }
   for(const op of g.ops){
     const k=quote(op.k)
     function reject(condition:string,code:number,reason:string){
-      checks.push(dynamic(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${condition}) THROW ${code}, '${reason} in ${g.table}.${k}', 1;`))
+      checks.push(wrap(`IF EXISTS (SELECT 1 FROM ${g.table} WHERE ${condition}) THROW ${code}, '${reason} in ${g.table}.${k}', 1;`))
     }
     if(op.check)reject(k+' IS NULL',51006,'NULL data')
     if(op.decimalChange){
@@ -213,6 +236,52 @@ function post(g:Group,o:Config){
   if(g.review)return `IF NOT (${reviewState(g,true,o,{state,literal,eq})}) THROW 51007, 'Target mismatch', 1;`
   return `IF NOT (${state(g,g.columns,o)}) THROW 51007, 'Target mismatch in ${g.table}', 1;`
 }
+// Both exports use the same ordered mutations. Only the guarded writer can
+// wrap them with intermediate catalog predicates and transaction ownership.
+function actions(g:TableGroup,basic:boolean,emit:(sql:string)=>void,
+  transition:(sql:string,advance:()=>void)=>void,intermediate:Columns,extras:Extra[]){
+  if(g.physical)emit(g.physical.ddl)
+  if(!g.old){
+    emit('CREATE TABLE '+g.table+' ('+[...g.columns].map(([k,n])=>definition(k,n,basic)).join(', ')+') ON [PRIMARY];')
+  }
+  for(const x of g.removal){
+    transition(x.kind==='IX'?'DROP INDEX '+quote(x.name!)+' ON '+g.table+';':
+      'ALTER TABLE '+g.table+' DROP CONSTRAINT '+quote(x.name!)+';',()=>extras.splice(extras.indexOf(x),1))
+  }
+  if(g.backfill){
+    const [op]=g.ops,d=g.backfill
+    transition('ALTER TABLE '+g.table+' ADD '+definition(op.k,op.n,basic)+' CONSTRAINT '+quote(d.name)+
+      ' DEFAULT ('+d.value+') WITH VALUES;',()=>{
+        intermediate.set(op.k,op.n)
+        extras.push(d)
+      })
+    emit("IF EXISTS (SELECT 1 FROM "+g.table+" WHERE "+quote(op.k)+"<>"+d.value+
+      ") THROW 51022, 'Unexpected backfill value', 1;")
+  }
+  for(const op of g.backfill?[]:g.ops){
+    transition('ALTER TABLE '+g.table+' '+op.kind+' '+definition(op.k,op.n,basic)+';',()=>intermediate.set(op.k,op.n))
+  }
+  for(const x of g.backfill?[]:g.addition)transition(x.ddl(g.table),()=>extras.push(x))
+}
+function ordered(groups:Group[]){
+  return [...groups].sort((a,b)=>Number(a.addition.some(x=>x.kind==='FK'))-Number(b.addition.some(x=>x.kind==='FK')))
+}
+export function basicSQL(groups:Group[]){
+  const checks:string[]=[],ddl:string[]=[]
+  for(const g of ordered(groups)){
+    if(g.review){
+      checks.push(reviewData(g,quote,sql=>sql).replace(' WITH (TABLOCKX,HOLDLOCK)',''))
+      ddl.push(g.review.ddl)
+    }else{
+      checks.push(checkData(g,sql=>sql))
+      const emit=(sql:string)=>ddl.push(sql)
+      actions(g,true,emit,emit,new Map(),[])
+    }
+  }
+  if(!ddl.length)return ''
+  return ['-- SchemaDiff | Review only. Live dependencies, data and runtime feasibility are unverified.',
+    ...checks,...ddl].filter(Boolean).join('\n')
+}
 function write(g:Group,o:Config){
   if(g.review){
     const old=reviewState(g,false,o,{state,literal,eq})
@@ -237,28 +306,7 @@ END;`
     advance()
     lines.push(`IF NOT (${state(g,intermediate,o,extras)}) THROW 51009, 'Step mismatch in ${g.table}', 1;`)
   }
-  if(g.physical)lines.push(dynamic(g.physical.ddl))
-  if(!g.old){
-    lines.push(dynamic('CREATE TABLE '+g.table+' ('+[...g.columns].map(([k,n])=>definition(k,n)).join(', ')+') ON [PRIMARY];'))
-  }
-  for(const x of g.removal){
-    transition(x.kind==='IX'?'DROP INDEX '+quote(x.name!)+' ON '+g.table+';':
-      'ALTER TABLE '+g.table+' DROP CONSTRAINT '+quote(x.name!)+';',()=>extras.splice(extras.indexOf(x),1))
-  }
-  if(g.backfill){
-    const [op]=g.ops,d=g.backfill
-    transition('ALTER TABLE '+g.table+' ADD '+definition(op.k,op.n)+' CONSTRAINT '+quote(d.name)+
-      ' DEFAULT ('+d.value+') WITH VALUES;',()=>{
-        intermediate.set(op.k,op.n)
-        extras.push(d)
-      })
-    lines.push(dynamic("IF EXISTS (SELECT 1 FROM "+g.table+" WHERE "+quote(op.k)+"<>"+d.value+
-      ") THROW 51022, 'Unexpected backfill value', 1;"))
-  }
-  for(const op of g.backfill?[]:g.ops){
-    transition('ALTER TABLE '+g.table+' '+op.kind+' '+definition(op.k,op.n)+';',()=>intermediate.set(op.k,op.n))
-  }
-  for(const x of g.backfill?[]:g.addition)transition(x.ddl(g.table),()=>extras.push(x))
+  actions(g,false,sql=>lines.push(dynamic(sql)),transition,intermediate,extras)
   return `IF ${state(g,g.old,o)}
 BEGIN
 ${lines.join('\n')}
@@ -292,7 +340,7 @@ BEGIN TRY
   IF @result<0 THROW 51011, 'Deployment coordination timeout', 1;
 ${locks}
 ${preflight}
-${[...groups].sort((a,b)=>Number(a.addition.some(x=>x.kind==='FK'))-Number(b.addition.some(x=>x.kind==='FK'))).map(g=>write(g,o)).join('\n')}
+${ordered(groups).map(g=>write(g,o)).join('\n')}
 ${verify}
   COMMIT TRANSACTION;
 END TRY

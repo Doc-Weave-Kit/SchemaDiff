@@ -56,7 +56,8 @@ export function releaseCases(){
       pos=r.migration.indexOf(token,pos+1)
       assert.ok(pos!==-1,operation+' missing or misplaced '+token)
     }
-    for(const sql of [r.migration,r.preflight,r.verify]){
+    assert.ok(r.basic.includes(operation),operation)
+    for(const sql of [r.basic,r.migration,r.preflight,r.verify]){
       cases.push({version,sql,accepted:true})
       for(const [,body] of sql.matchAll(/EXEC sys\.sp_executesql N'((?:[^']|'')*)';/g))
         cases.push({version,sql:body.replaceAll("''","'"),accepted:true})

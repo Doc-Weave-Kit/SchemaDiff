@@ -51,6 +51,7 @@ export interface Step<T extends SchemaObject> {
   group:string
   risk:Risk
   blockers:string[]
+  guardedOnly?:string[]
   feature:string
   precondition:'OLD' | 'ABSENT'
   postcondition:'TARGET' | 'ABSENT'
@@ -60,6 +61,9 @@ export interface Step<T extends SchemaObject> {
   impact?:Translation
   groupActions?:string[]
 }
+export function basicBlockers(step:Pick<Step<SchemaObject>,'blockers'|'guardedOnly'>){
+  return step.blockers.filter(code=>!step.guardedOnly?.includes(code))
+}
 export interface Capability {
   recognized:boolean
   comparable:boolean
@@ -67,7 +71,7 @@ export interface Capability {
   liveVerified:boolean
 }
 export interface EngineOptions { dialect?:string; selected?:string[] }
-export interface Scripts { preflight:string; verify:string; migration:string }
+export interface Scripts { basic:string; preflight:string; verify:string; migration:string }
 export interface Result<O,T extends SchemaObject,C> extends Scripts {
   dialect:string
   config:O

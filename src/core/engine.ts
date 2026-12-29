@@ -1,4 +1,5 @@
 import type {DatabaseDialect, EngineOptions, Result, SchemaObject, Snapshot, Comparison, Side, Scripts} from './model.js'
+import {basicBlockers} from './model.js'
 import { order } from './graph.js'
 
 export function createEngine<O extends EngineOptions,T extends SchemaObject,C>(adapters:DatabaseDialect<O,T,C>[]) {
@@ -42,6 +43,7 @@ export function createEngine<O extends EngineOptions,T extends SchemaObject,C>(a
     return {dialect:a.id,config,diff,steps,diagnostics,incomplete,blocked,
       contexts:{current:pair.current.context,target:pair.target.context},
       preflight:sql.preflight || '', verify:sql.verify || '',
+      basic:incomplete||steps.some(s=>basicBlockers(s).length) ? '' : sql.basic || '',
       migration:blocked ? '' : sql.migration || ''}
   }
   return {compare}
