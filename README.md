@@ -2,12 +2,24 @@
 
 [Open the preview](https://doc-weave-kit.github.io/SchemaDiff/) · [中文](README.zh-CN.md) · [Coverage](docs/coverage.md) · [Architecture](docs/architecture.md)
 
-Compare SQL Server table exports in the browser and review a guarded migration plan. V1 supports SQL Server only. This preview has a narrow, live-tested SQL generator. It cannot validate an entire deployment.
+Compare SQL Server table exports in the browser. V1 supports SQL Server only. Choose a concise SQL review or a guarded deployment plan for a limited set of live-tested recipes. Neither mode certifies a deployment.
+
+## Two outputs
+
+Choose **Synthetic examples → Widen a column → Migration SQL**. The default **Basic SQL** view lets you copy or download the following statement immediately.
+
+```sql
+ALTER TABLE [dbo].[Customer] ALTER COLUMN [Name] VARCHAR(200) NULL;
+```
+
+Basic SQL is for review only. The export includes a warning. It does not verify the live schema, hidden dependencies, deployment database, transaction or rerun state. No deployment confirmations are needed for an ordinary expansion. Shortening a string, converting to or from MAX, or changing DECIMAL precision or scale needs conversion approval. Review byte and precision checks before approval. Missing objects, unsupported changes and unapproved risks block the whole export.
+
+**Guarded SQL · Advanced** retains database, metadata, data, locking, transaction, drift, verification and rerun checks. For an untouched eligible example, **Set up synthetic example** asks you to simulate the requirements for `SchemaDiff_Demo`. Any extra permission is listed before confirmation. Editing a schema or setting clears the simulation and generated output. Pasting identical text never enables the shortcut. For real exports, check the conditions yourself.
 
 ## Try it
 
 1. Select **Synthetic examples → Widen a column**, or paste CURRENT on the left and TARGET on the right. UTF-8 and BOM-marked UTF-16 files are accepted. Compare with Ctrl/⌘ + Enter. Esc cancels a running comparison.
-2. Under **Comparison & safety**, set the actual deployment database, SQL Server version, collation and default schema. Confirm a logical mapping only if differing export database names are intentional. Exact identifier matching is the default. ASCII case folding is a comparison-only policy.
+2. For Guarded SQL, under **Comparison & safety**, set the actual deployment database, SQL Server version, collation and default schema. Confirm a logical mapping only if differing export database names are intentional. Exact identifier matching is the default. ASCII case folding is a comparison-only policy.
 3. Partial scope follows TARGET tables. An unlisted CURRENT table stays outside the plan. Unconfirmed omissions are unknown. Full scope requires a comma-separated schema list and complete columns, constraints and indexes. Full scope only permits table removal in the isolated, empty-table case described in the coverage matrix.
 4. Review source diagnostics, property changes, risks and dependencies. Click a diagnostic to return to its location. A rename mapping such as `dbo.T.Old -> dbo.T.New` records manual review intent. Separate mappings with commas for review. Executable renaming requires exactly one unchanged definition, a separate authorization and confirmation that external references have been checked.
 5. For [eligible definitions](docs/coverage.md), confirm export completeness, the destination database and an isolated maintenance window. Review preflight, migration, verification and JSON separately. Confirmations reset on edits. Review flags cannot enable untested operations.
@@ -28,11 +40,12 @@ Run `npm ci` and `npm run build` first. JavaScript and TypeScript consumers use 
 import { compare } from './dist/index.js'
 const current = 'CREATE TABLE dbo.Customer (Name varchar(100) NULL)'
 const target = 'CREATE TABLE dbo.Customer (Name varchar(200) NULL)'
-const result = compare(current, target, { collation: 'Latin1_General_100_BIN2' })
+const result = compare(current, target)
+console.log(result.basic)
 console.log(result.steps.map(({feature, risk, blockers}) => ({feature, risk, blockers})))
 ```
 
-The example intentionally lacks deployment confirmations. An empty migration means nothing can be exported or nothing needs changing. Check blocked, incomplete, steps and diagnostics before interpreting the result.
+Here `result.basic` contains review SQL while `result.blocked` is true and `result.migration` is empty. Those last two fields refer to Guarded SQL. Check `incomplete`, `steps` and `diagnostics` to distinguish no changes from blockers. Each step lists all blockers and identifies deployment-only ones in `guardedOnly`. Plan and JSON stay available for diagnosis.
 
 ## Safety and privacy
 

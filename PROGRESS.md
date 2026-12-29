@@ -1,6 +1,6 @@
 # SchemaDiff — development progress
 
-Current status · 0.1.0-preview.3, SQL Server only. See the final section for the latest evidence and next steps. Earlier entries are chronological checkpoints.
+Current status · 0.1.0-preview.4, SQL Server only. See the final section for the latest evidence and next steps. Earlier entries are chronological checkpoints.
 ## 2026-12-28 — initial design
 
 - Repository initialized with Apache License 2.0.
@@ -169,3 +169,16 @@ Preview acceptance is complete within the documented scope. The 74/76 count pres
 Converted all 22 application modules to strict TypeScript. The browser and Node suites use the compiled ES modules. TypeScript is pinned as a development dependency. CI checks the worker separately and compiles a consumer of the emitted public declarations. The Pages check compares runtime assets against a clean build after deployment.
 
 Local checks on Node 24.24.0 passed with 45 Node tests and the Chromium smoke suite. The 2,500-table benchmark completed in 1,861 ms under a 256 MiB V8 old-space limit. A one-off comparison with d1f1483 produced identical JSON for 456 comparisons across both engine versions and six option sets. All 262 reference cases matched byte for byte. This checks generated inputs to ScriptDom. Live engine and ScriptDom results are tracked separately in CI. No change to the preview release gates.
+
+
+## 2026-12-29 · P0 migration SQL · preview.4
+
+Before the fix, fresh Chromium contexts on the [project Pages site](https://doc-weave-kit.github.io/SchemaDiff/) showed seven blocked migrations, two scoped no-ops and one incomplete rename. All ten disabled SQL copy and download. The example loader provided a binary collation but no database, maintenance or completeness confirmations. The guarded group validator declined the recipe, the worker returned an empty migration, and the UI tied both export buttons to that single field. Pasted plain strings without a collation also failed normalization. The original invoice fixture combined a clustered anonymous PK with a DECIMAL default and index key outside the supported group.
+
+[Engine 03cdfd0](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/03cdfd0f077d914e83278773f99c6f65681fd6d6) shares typed operations and data checks between Basic and Guarded SQL. It preserves deployment gates and handles an implicit default on both sides of plain string changes. The invoice example now uses a named nonclustered key and integer total. Regression coverage keeps the former unsupported shape blocked. [UI and tests a5183a2](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/a5183a255ec1c241cd01c4853e961945b5921be5) add bilingual mode-specific guidance and exports, a custom keyboard-accessible modal, demo-only confirmations and edit invalidation. See the [example matrix](docs/coverage.md).
+
+- Local Node 24.24.0 with TypeScript 5.9.3 passed `npm run check`, `npm test` (49 passed, zero skipped), and `node --max-old-space-size=256 scripts/benchmark.js` (2,500 tables per editor). A separate comparison against 113a386 found all 226 guarded SQL, read-only and nested batches in the release fixtures byte-identical. Local Chromium passed `scripts/browser.py`, including actual clipboard and downloaded file equality.
+- [Checks](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52421596890) passed all 14 jobs, including Chrome, Node and six guarded suites each on SQL Server 2019 CU28 and 2022 CU16 Developer (columns, keys, core, references, storage, defaults). [Compatibility](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52421596904) passed WebKit with an iPhone 13 profile and all 302 ScriptDom parser cases, including Basic SQL. These integration tests exercise Guarded SQL. Basic SQL remains review-only.
+- [Published build d321bf9](https://github.com/Doc-Weave-Kit/SchemaDiff/commit/d321bf98990cc8f4e44d3bbe3c289d84e5cf815d) from a5183a2 passed [Pages deployment](https://github.com/Doc-Weave-Kit/SchemaDiff/actions/runs/52422194343). Ran the published smoke checks directly against https://doc-weave-kit.github.io/SchemaDiff/ with Chromium and the environment proxy. All ten examples passed both mode expectations, including fresh-session widening, real clipboard and download equality, custom dialogs, invalidation, manual narrowing approvals, EN/ZH and 390px layout. The bilingual organization card opened preview.4 with shared preferences. All 28 runtime files matched the local build byte for byte.
+
+No required P0 test was skipped. Mobile testing used emulation. There was no physical phone test, production database connection or independent human sign-off. The remaining gates are independent review and V1 release.

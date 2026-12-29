@@ -1,5 +1,13 @@
 # Deployment review
 
+**Basic SQL is review-only.** It contains real DDL. Copying it does not confirm database identity, export completeness, live dependencies, concurrency, drift, transaction safety or repeatability. Do not deploy this preview. A data check in the text has not been executed. Inspect DATALENGTH in bytes including trailing spaces (2 × n bytes for NVARCHAR(n)), NULLs, integer limits and DECIMAL overflow and round-trip rounding. Do not truncate, backfill or delete rows to silence a check. Review the entire dependency group before approving replacement.
+
+The example dialog supplies simulated acknowledgements only for an unmodified built-in example and the dummy database `SchemaDiff_Demo`. It never populates real deployment fields. Discard simulated artifacts before reviewing real exports. Editing input or settings invalidates the simulation and output.
+
+## Guarded SQL checklist
+
+Only Guarded SQL has the deployment safeguards described below. A blocker never triggers automatic fallback to Basic SQL.
+
 1. Compare complete synthetic or sanitized exports before handling sensitive definitions. Verify the source database and intended deployment connection independently. Check schema names, exact case, collation, default schema, export options and the entire target scope.
 2. Review incoming references, triggers, statistics, replication, change tracking, dynamic SQL, external clients, cross-database references and positional INSERT or SELECT consumers. The local graph and server catalogs cannot prove the absence of all external dependencies. No automatic dependency drops. The current guard demands an already authorized sysadmin session for broad catalog visibility. Do not grant privileges simply to run the tool.
 3. Verify current backups and restore procedures. Test the actual script and negative cases on a representative staging copy with the same build and settings. Budget disk, transaction log, tempdb, lock duration and rollback time. No online rebuild guarantee. Full data scans and duplicate checks may block other work.

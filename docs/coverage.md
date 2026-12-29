@@ -13,7 +13,28 @@ The [preview](https://doc-weave-kit.github.io/SchemaDiff/) handles a subset of S
 | Partitioning | RANGE boundaries, schemes, destinations, NEXT USED, placement and compression. | Check a pre-existing aligned integer partition layout before creating a CCI. No SPLIT, MERGE, SWITCH or relocation. |
 | Specialized definitions | Typed XML dependencies, external/temporal/ledger/graph tables, triggers and other unsupported syntax can contribute source tokens, references or diagnostics. | Manual review. No automatic plans for these features, custom types, computed columns, full-text, XML or spatial indexes. |
 
-## Conditions shared by all scripts
+## Basic SQL and example outcomes
+
+The default Basic SQL export renders the complete supported scope for review. Partial scope follows TARGET tables. Missing categories never imply permission to remove an object. Full scope still requires explicit schema names and completeness. Both modes reject selected subsets, unresolved structural errors, unsupported combinations and missing risk approvals. The same typed groups feed both writers.
+
+For ordinary dbo heaps Basic SQL can quote additional table and column names, including spaces and escaped closing brackets. It permits wider variable-length rows beyond the guarded row estimate. Two omitted string collations compare as the same symbolic database default. Verify that assumption independently. Explicit matching collations are preserved. A collation change, unsupported type pair or ambiguous expression needs manual review. Review output does not imply that these extra forms have been verified on a live database.
+
+| Synthetic example | Basic SQL on first comparison | Guarded SQL on first comparison | After explicit demo setup |
+| --- | --- | --- | --- |
+| Widen a column | ALTER COLUMN to VARCHAR(200) NULL | Deployment confirmations needed | Guarded expansion |
+| Unexpected drift | ALTER COLUMN from 50 to 200 | Deployment confirmations needed | Checks 50 as OLD and 200 as TARGET |
+| Add a nonclustered index | CREATE INDEX with INCLUDE | Deployment confirmations needed | Guarded index |
+| Add CHECK constraint | Reject invalid rows and add CHECK | Deployment confirmations needed | Guarded CHECK |
+| Equivalent definitions | No migration | No migration | No setup |
+| Partial export | No change in TARGET scope | No migration | No setup |
+| Constraints & indexes | Review dependency replacement | Also requires deployment confirmations | Approved replacement of named integer default and index |
+| Create aligned CCI | Review columnstore creation | Also requires deployment confirmations | Approved aligned CCI |
+| Rename column | Supply explicit mapping and review references | Also requires deployment confirmations | Approved single Name → FullName mapping |
+| Partition split | Manual only | Manual only | No setup |
+
+For the three approval examples, granting the stated operation permissions in settings also unlocks Basic SQL without deployment confirmations. Simulated deployment settings are available only on unedited examples. Basic checks are review text, never evidence that the data passed.
+
+## Conditions for Guarded SQL
 
 - Use exact identifier matching, dbo as default schema, Latin1_General_100_BIN2 and simple ASCII identifiers. Confirm the destination database, exports of all columns, constraints and indexes, and exclusive access during maintenance. Verify any export database mapping. Choose the matching server major version. Use an existing authorized session as described in the [safety checklist](safety.md).
 - Use Partial for ordinary changes. Tables absent from the target remain outside the write plan. Full scope requires explicit schema and completeness declarations. The only supported table removal uses Full dbo scope and checks that no other user table exists there.
