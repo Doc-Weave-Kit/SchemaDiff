@@ -5,7 +5,7 @@ import time
 from urllib.request import Request, urlopen
 
 root=Path('dist')
-origin='https://doc-weave-kit.github.io/SchemaDiff/'
+origin='https://everyday-kit.github.io/SchemaDiff/'
 assets={p.relative_to(root).as_posix():p.read_bytes() for p in root.rglob('*') if p.is_file() and not p.name.endswith('.d.ts')}
 assert 'index.html' in assets and 'ui/worker.js' in assets
 pending=dict(assets)

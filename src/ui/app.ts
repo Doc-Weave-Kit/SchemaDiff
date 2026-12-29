@@ -28,9 +28,9 @@ let tab:Tab='diff',filter:Filter|''='',output='',timer:number
 const tr=(en:string,cn:string)=>zh?cn:en
 let mode:'basic'|'migration'='basic',example='',demo=false
 const form=$('options')
-function ask(message:string,action?:string){
+function ask(message:string,action?:string,returnFocus?:HTMLElement){
   return new Promise<boolean>(resolve=>{
-    const prior=document.activeElement
+    const prior=returnFocus??document.activeElement
     const overlay=el('div','','overlay'),card=el('section','','panel')
     const title=el('h2',action?tr('Confirm action','确认操作'):'SchemaDiff')
     const description=el('p',message),row=el('div','','row')
@@ -41,7 +41,7 @@ function ask(message:string,action?:string){
     const finish=(ok:boolean)=>{
       overlay.remove()
       background.forEach(x=>x.inert=false)
-      if(prior instanceof HTMLElement)prior.focus()
+      if(prior instanceof HTMLElement&&prior.isConnected)prior.focus({preventScroll:true})
       resolve(ok)
     }
     const accept=button(action||tr('OK','确定'),()=>finish(true),'primary')
@@ -155,7 +155,9 @@ $('settings').onclick=()=>{
 }
 $('examples').onchange=async()=>{
   const select=$('examples'),name=select.value,pair=examples[name];select.value=''
-  if(!pair||areas.some(a=>a.value)&&!await ask(tr('Replace both editors and reset settings?','替换两个编辑器并重置设置？'),tr('Load example','加载示例')))return
+  // Never restore focus to a native picker after a modal closes on mobile Safari.
+  select.blur()
+  if(!pair||areas.some(a=>a.value)&&!await ask(tr('Replace both editors and reset settings?','替换两个编辑器并重置设置？'),tr('Load example','加载示例'),$('run')))return
   form.reset()
   areas.forEach((a,i)=>set(a,pair[i]))
   example=name;mode='basic';tab='diff'

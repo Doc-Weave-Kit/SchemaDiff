@@ -1,6 +1,6 @@
 # SchemaDiff
 
-[Open the preview](https://doc-weave-kit.github.io/SchemaDiff/) · [中文](README.zh-CN.md) · [Coverage](docs/coverage.md) · [Architecture](docs/architecture.md)
+[Open the preview](https://everyday-kit.github.io/SchemaDiff/) · [中文](README.zh-CN.md) · [Coverage](docs/coverage.md) · [Architecture](docs/architecture.md)
 
 Compare SQL Server table exports in the browser. V1 supports SQL Server only. Choose a concise SQL review or a guarded deployment plan for a limited set of live-tested recipes. Neither mode certifies a deployment.
 

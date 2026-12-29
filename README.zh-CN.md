@@ -1,6 +1,6 @@
 # SchemaDiff
 
-[打开在线预览](https://doc-weave-kit.github.io/SchemaDiff/) · [English](README.md) · [功能范围](docs/coverage.md)
+[打开在线预览](https://everyday-kit.github.io/SchemaDiff/) · [English](README.md) · [功能范围](docs/coverage.md)
 
 V1 仅支持 SQL Server。浏览器在本地解析 SSMS 导出的表结构、比较语义差异并生成迁移计划。当前为预览版。
 

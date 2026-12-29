@@ -14,6 +14,20 @@ with sync_playwright() as p:
     page.wait_for_selector('#summary button')
     assert page.evaluate('document.documentElement.scrollWidth')<=390
     assert 'modified' in page.inner_text('#summary').lower()
+    # Native select focus must not be restored after accepting or cancelling.
+    original=page.input_value('#target')
+    page.focus('#examples')
+    page.select_option('#examples','index')
+    page.locator('[role=dialog] button').first.tap()
+    assert page.input_value('#target')==original
+    assert page.evaluate('document.activeElement.id')=='run'
+    page.focus('#examples')
+    page.select_option('#examples','index')
+    page.locator('[role=dialog] .primary').tap()
+    page.wait_for_function("document.getElementById('target').value.includes('IX_Customer')")
+    assert page.evaluate('document.activeElement.id')=='run'
+    assert not page.locator('[role=dialog]').count()
+    page.wait_for_selector('#summary button')
     page.locator('input[type=file]').first.set_input_files({
       'name':'input.sql','mimeType':'text/plain','buffer':'CREATE TABLE T(x int NULL)'.encode('utf-16')})
     page.click('[role=dialog] .primary')

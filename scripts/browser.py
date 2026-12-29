@@ -37,9 +37,12 @@ with sync_playwright() as p:
         assert download.value.path().read_text()==sql
     def load(name):
         replace=bool(page.input_value('#current'))
+        page.focus('#examples')
         page.select_option('#examples',name)
         if replace:
             page.click('[role=dialog] .primary')
+            assert page.evaluate("document.activeElement.id")=='run'
+            assert not page.locator('[role=dialog]').count()
         ready()
         tab(1)
         assert page.get_attribute('#basic-mode','aria-pressed')=='true'
