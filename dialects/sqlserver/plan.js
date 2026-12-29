@@ -9,7 +9,7 @@ export function feature(d) {
     if (d.status === 'removed')
         return 'drop-' + kind;
     if (kind === 'column' && a?.type && b?.type) {
-        if (['varchar', 'nvarchar'].includes(a.type.name) && b.type.length !== undefined && a.type.length !== undefined && b.type.length > a.type.length &&
+        if (['varchar', 'nvarchar'].includes(a.type.name) && b.type.length !== undefined && a.type.length !== undefined && typeof b.type.length === 'number' && typeof a.type.length === 'number' && b.type.length > a.type.length &&
             d.changes.every(x => ['type.bytes', 'type.length', 'nullable'].includes(x.property)))
             return 'expand';
         if (d.changes.length === 1 && d.changes[0].property === 'nullable')

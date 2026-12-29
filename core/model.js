@@ -1,3 +1,6 @@
+export function basicBlockers(step) {
+    return step.blockers.filter(code => !step.guardedOnly?.includes(code));
+}
 export const UNKNOWN = Object.freeze({ state: 'unknown' });
 export function isUnknown(value) {
     return !!value && typeof value === 'object' && 'state' in value && value.state === 'unknown';

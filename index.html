@@ -18,7 +18,7 @@
 <a href="https://github.com/Doc-Weave-Kit/SchemaDiff">GitHub</a>
 <button id="lang">中文</button><button id="theme" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16Z" fill="currentColor"/></svg></button>
 </nav></header>
-<main data-version="0.1.0-preview.3">
+<main data-version="0.1.0-preview.4">
 <section class="title row"><div class="grow"><h1>SchemaDiff <small>Preview</small></h1>
 <p data-zh="在浏览器内比较 SQL Server 表结构。脚本不会上传或自动保存。">Compare SQL Server schemas locally. No uploads or autosave.</p></div>
 <select id="examples" aria-label="Synthetic examples"><option value="" data-zh="加载模拟示例">Synthetic examples</option>
@@ -49,7 +49,7 @@
 <label class="rename"><span data-zh="手动重命名映射">Explicit rename mappings</span><input name="renames" maxlength="4096" placeholder="dbo.T.oldName -> dbo.T.newName"></label>
 <div id="flags"></div>
 <details><summary data-zh="高风险操作授权">High-risk permissions</summary><div id="riskFlags"></div></details>
-<p data-zh="生成脚本需要精确匹配、dbo、Latin1_General_100_BIN2、完整导出声明和部署确认。默认使用部分范围。删除空表要求完整 dbo 范围，并同时授权删除表和列。">Scripts require exact names, dbo, Latin1_General_100_BIN2, complete exports and deployment confirmation. Use Partial scope by default. Dropping an empty table requires Full dbo scope and both table and column permissions.</p>
+<p data-zh="生成受保护 SQL 需要精确匹配、dbo、Latin1_General_100_BIN2、完整导出声明和部署确认。默认使用部分范围。删除空表要求完整 dbo 范围，并同时授权删除表和列。">Guarded SQL requires exact names, dbo, Latin1_General_100_BIN2, complete exports and deployment confirmation. Use Partial scope by default. Dropping an empty table requires Full dbo scope and both table and column permissions.</p>
 <p data-zh="重命名或删除表、列之前，请核查外部引用。脚本使用事务和验证，可能扫描并锁定整表。请先检查备份、日志空间和 tempdb 容量。">Review external references before renaming or removing a table or column. Transactional checks can scan and lock whole tables. Check backups, log space and tempdb capacity first.</p>
 </section>
 </form>

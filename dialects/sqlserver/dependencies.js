@@ -43,6 +43,21 @@ export const messages = {
 };
 export function riskNote(step) {
     const n = (step.after || step.before).native;
+    const old = step.before?.native.type, t = n.type;
+    if (old && t && old.name === t.name && t.bytes && t.bytes > 0 && (old.bytes === -1 || old.bytes > t.bytes))
+        return [
+            'Narrowing: check DATALENGTH including trailing spaces. The maximum is ' + t.bytes + ' bytes. Do not truncate values.',
+            '缩短字段前用 DATALENGTH 检查包含尾部空格的长度，上限为 ' + t.bytes + ' 字节。请勿截断数据。'
+        ];
+    if (step.feature === 'convert' && t?.name === 'decimal')
+        return [
+            'Check overflow and round-trip precision with TRY_CONVERT. Reject rounding.',
+            '用 TRY_CONVERT 检查溢出和往返精度，拒绝舍入损失。'
+        ];
+    if (step.feature === 'convert' && t?.length === 'max')
+        return [
+            'Review MAX storage, index restrictions and potential row movement.', '请核查 MAX 存储、索引限制及潜在的数据移动。'
+        ];
     if (n.columnstore || n.storage?.partition?.length)
         return [
             'Large partition or columnstore operation. Expect scans, schema locks and substantial log, disk and tempdb use. No online or relocation fallback.',
